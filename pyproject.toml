@@ -1,0 +1,17 @@
+[project]
+name = "eocalert"
+version = "0.1.0"
+requires-python = ">=3.15"
+dependencies = [
+    "django==6.1.4",
+    "gunicorn==27.0.1",
+    "psycopg[binary]==3.3.9",
+    "whitenoise==6.12.0",
+]
+
+[dependency-groups]
+dev = [
+    "django-types==0.25.0",
+    "ruff==0.17.6",
+    "ty==1.2.0",
+]
