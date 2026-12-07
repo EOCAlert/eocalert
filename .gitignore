@@ -1,0 +1,28 @@
+# --- Python & uv ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# --- Secrets: env files stay local (commit only the example) ---
+.env
+.env.*
+!.env.example
+
+# --- Django ---
+staticfiles/
+media/
+*.sqlite3
+
+# --- Editor & OS ---
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# --- Claude Code: machine-local settings (shared .claude/settings.json is committed) ---
+.claude/settings.local.json
