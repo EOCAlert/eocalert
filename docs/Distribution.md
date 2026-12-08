@@ -30,7 +30,7 @@ Devices and releases are tightly linked (profiles list devices; releases are tra
 so one app keeps them together.
 
 It sits beside the other apps in the `eocalert` repo:
-- **`accounts`** — the custom user model and sign-in
+- **`users`** — the custom user model and sign-in
 - **`alerts`** — EOC features: compose, send, muster board, reports
 - **`distribution`** — shell distribution and device management
 

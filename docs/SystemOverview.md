@@ -460,7 +460,7 @@ Three repositories — **private during initial development**, to be published u
 | `eocalert-ios` | Swift WebView shell (optional), with its build script and CI workflow |
 | `eocalert-android` | Kotlin WebView shell (optional), with its build script and CI workflow |
 
-- **Django apps in `eocalert`:** `accounts` (custom user model, sign-in), `alerts` (EOC
+- **Django apps in `eocalert`:** `users` (custom user model, sign-in), `alerts` (EOC
   features), and `distribution` (shell distribution and device management).
 - **Separate repos, not a monorepo:** the shells are optional, thin, and rarely change, and the
   user-agent tag plus the minimum-shell-version check keep older shells working against a newer

@@ -20,7 +20,7 @@ authentication are described in [SystemOverview.md](SystemOverview.md); shell di
   optional extra defense.
 - **Standard Postgres only** (no vendor-specific features), so the schema runs on Azure Database
   for PostgreSQL, Neon, or any managed Postgres.
-- **Django apps:** `accounts` (the custom user model), `alerts` (EOC features: roster, alerts,
+- **Django apps:** `users` (the custom user model), `alerts` (EOC features: roster, alerts,
   responses, reference data), and the reusable `distribution` app (devices and shell releases) —
   see [Distribution.md](Distribution.md).
 
