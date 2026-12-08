@@ -4,6 +4,7 @@ from django import forms
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as DjangoUserAdmin
 from django.contrib.auth.forms import UserChangeForm
+from django.utils.translation import gettext_lazy as _
 
 from .models import User
 
@@ -54,9 +55,9 @@ class UserAdmin(DjangoUserAdmin):
 
     fieldsets = (
         (None, {"fields": ("email", "name", "password")}),
-        ("Roles", {"fields": ("is_eoc", "is_ess")}),
+        (_("Roles"), {"fields": ("is_eoc", "is_ess")}),
         (
-            "Access",
+            _("Access"),
             {
                 "fields": (
                     "is_active",
@@ -67,7 +68,7 @@ class UserAdmin(DjangoUserAdmin):
                 ),
             },
         ),
-        ("Dates", {"fields": ("last_login", "date_joined")}),
+        (_("Dates"), {"fields": ("last_login", "date_joined")}),
     )
     add_fieldsets = (
         (

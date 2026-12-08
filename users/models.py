@@ -6,6 +6,7 @@ from typing import Any
 from django.contrib.auth.models import AbstractUser, BaseUserManager
 from django.db import models
 from django.db.models.functions import Lower
+from django.utils.translation import gettext_lazy as _
 
 
 class UserManager(BaseUserManager["User"]):
@@ -51,8 +52,8 @@ class User(AbstractUser):
     """An operator or admin: the few people who sign in to EOCAlert."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    email = models.EmailField("email address", unique=True)
-    name = models.CharField(max_length=255)
+    email = models.EmailField(_("email address"), unique=True)
+    name = models.CharField(_("name"), max_length=255)
 
     # Removed from AbstractUser: sign-in is by email, and one name field.
     username = None
@@ -60,15 +61,15 @@ class User(AbstractUser):
     last_name = None
 
     is_eoc = models.BooleanField(
-        "EOC operator", default=False, help_text="May run EOC emergencies."
+        _("EOC operator"), default=False, help_text=_("May run EOC emergencies.")
     )
     is_ess = models.BooleanField(
-        "ESS operator", default=False, help_text="May run ESS emergencies."
+        _("ESS operator"), default=False, help_text=_("May run ESS emergencies.")
     )
     is_staff = models.BooleanField(
-        "admin access",
+        _("admin access"),
         default=False,
-        help_text="Can manage users, the roster, and devices in the admin screens.",
+        help_text=_("Can manage users, the roster, and devices in the admin screens."),
     )
 
     USERNAME_FIELD = "email"
@@ -82,8 +83,8 @@ class User(AbstractUser):
     class Meta:
         # Admin screens say "operator", so municipal admins don't confuse the
         # people who sign in with the recipients EOCAlert contacts.
-        verbose_name = "operator"
-        verbose_name_plural = "operators"
+        verbose_name = _("operator")
+        verbose_name_plural = _("operators")
         ordering = ("email",)
         constraints = (
             # Jane@Town.ca and jane@town.ca are the same person.
