@@ -1,0 +1,40 @@
+# Kept out of the image (and out of the build upload).
+#
+# Keep in step with .gitignore: everything git ignores is ignored here too, plus
+# Docker-only entries at the end. Patterns differ from .gitignore: here a bare
+# name matches only at the top level, so use **/ for anything in any folder.
+
+# --- Python & uv ---
+**/__pycache__
+**/*.py[cod]
+**/*.egg-info
+.venv
+.pytest_cache
+.ruff_cache
+.coverage
+htmlcov
+
+# --- Secrets: settings come from the platform or --env-file, never the image ---
+.env
+.env.*
+
+# --- Django ---
+staticfiles
+media
+**/*.sqlite3
+
+# --- Editor & OS ---
+**/.DS_Store
+.idea
+.vscode
+**/*.swp
+
+# --- Docker only: committed to git, but not needed in the image ---
+.git
+.gitignore
+.gitattributes
+.dockerignore
+Dockerfile
+.claude
+scripts
+CLAUDE.md

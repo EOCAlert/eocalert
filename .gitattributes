@@ -1,0 +1,3 @@
+# LF line endings everywhere, even when cloned on Windows: shell scripts and
+# the Dockerfile break with CRLF inside Linux containers.
+* text=auto eol=lf
