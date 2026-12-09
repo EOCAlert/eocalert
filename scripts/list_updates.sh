@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# List what can be updated. It only lists; nothing is changed.
+#   - Python packages:   direct dependencies with newer versions (uv, on this machine)
+#   - Python itself:     .python-version and the Dockerfile's FROM tag vs the newest release
+#   - uv:                the Dockerfile's pinned uv vs this machine's uv and the newest release
+#   - GitHub Actions:    pinned versions, once .github/workflows/ exists
+# Runs on the host (no container needed).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+# --- Python packages ---------------------------------------------------------
+echo "=== Python packages (\"latest:\" marks an update) ==="
+(set -x; uv tree --outdated --depth 1)
+echo ""
+
+# --- Python itself -------------------------------------------------------------
+pinned_python=$(cat .python-version)
+from_line=$(grep -m1 '^FROM python:' Dockerfile)
+docker_python=$(echo "$from_line" | sed -E 's/^FROM python:([0-9.]+).*/\1/')
+minor=$(echo "$pinned_python" | cut -d. -f1,2)
+newest_python=$(uv python list "$minor" --only-downloads 2>/dev/null \
+  | awk '{print $1}' | grep -E '^cpython-[0-9.]+-' | head -1 | cut -d- -f2)
+
+echo "=== Python ==="
+echo ".python-version:   $pinned_python"
+echo "Dockerfile:        $from_line"
+printf "%-19s%s\n" "Newest $minor:" "${newest_python:-unknown}"
+if [ "$pinned_python" != "$docker_python" ]; then
+  echo "WARNING: .python-version and the Dockerfile's FROM differ; bump both together."
+fi
+echo ""
+
+# --- uv ------------------------------------------------------------------------
+docker_uv=$(grep -m1 'ghcr.io/astral-sh/uv:' Dockerfile | sed -E 's/.*uv:([0-9.]+).*/\1/')
+echo "=== uv ==="
+echo "Dockerfile:        $docker_uv"
+echo "This machine:      $(uv self version --short)"
+uv self update --dry-run 2>&1 | grep -v '^info:' || true
+echo ""
+
+# --- GitHub Actions --------------------------------------------------------------
+if [ -d .github/workflows ]; then
+  echo "=== GitHub Actions (pinned versions; check each action's repo for updates) ==="
+  grep -hE 'uses:' .github/workflows/*.y*ml 2>/dev/null \
+    | sed -E 's/.*uses:[[:space:]]+//' \
+    | sort -u
+  echo ""
+fi
