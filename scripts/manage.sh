@@ -5,8 +5,10 @@
 #   scripts/manage.sh makemigrations users
 # The repo is mounted over /app, so commands see your current code (no rebuild
 # needed) and files they create, such as migrations, land in your repo.
+# Packages come from the image: after changing dependencies, run scripts/build.sh.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+export DOCKER_CLI_HINTS=false
 
 if [ ! -f .env ]; then
   echo "No .env file: copy .env.example to .env and fill it in." >&2

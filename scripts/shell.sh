@@ -1,11 +1,16 @@
 #!/usr/bin/env bash
 # A bash shell inside the container: the running one if scripts/run.sh is up,
-# otherwise a throwaway container from the image.
+# otherwise a throwaway container from the image (the code as built).
 set -euo pipefail
 cd "$(dirname "$0")/.."
+export DOCKER_CLI_HINTS=false
 
 if [ -n "$(docker ps --quiet --filter name=^eocalert$)" ]; then
   (set -x; docker exec -it eocalert bash)
 else
+  if [ ! -f .env ]; then
+    echo "No .env file: copy .env.example to .env and fill it in." >&2
+    exit 1
+  fi
   (set -x; docker run --rm -it --env-file .env eocalert bash)
 fi
