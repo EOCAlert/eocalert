@@ -31,6 +31,7 @@ media
 
 # --- Docker only: committed to git, but not needed in the image ---
 .git
+.github
 .gitignore
 .gitattributes
 .dockerignore
