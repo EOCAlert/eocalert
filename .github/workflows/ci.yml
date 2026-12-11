@@ -1,0 +1,57 @@
+# Lint, format, types, and Django's checks on every pull request.
+# Runs scripts/shared/check.sh, the same script you run locally.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]  # keeps the README badge current
+
+# Read-only: CI never writes to the repository and needs no secrets, so it
+# also runs safely on pull requests from forks.
+permissions:
+  contents: read
+
+# A new push to the same branch cancels the run in progress.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    # Dummy settings so Django can load. Nothing here connects to a
+    # database, and none of these values are secrets.
+    env:
+      APP_ENV: dev
+      SECRET_KEY: ci-only-not-secret
+      ALLOWED_HOSTS: localhost
+      DATABASE_NAME: eocalert
+      DATABASE_USER: ci
+      DATABASE_PASSWORD: ci-only
+      DATABASE_HOST: localhost
+      LANGUAGE_CODE: en-ca
+      TIME_ZONE: America/Toronto
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false  # don't leave the GitHub token in .git/config
+
+      # Installs uv (the same version as the Dockerfile; bump both together).
+      # uv then installs the Python in .python-version. Pinned to a commit,
+      # not a moving tag: to update, look up the newest release's commit.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          version: "0.13.13"
+          enable-cache: true
+
+      # --locked fails if uv.lock is out of date with pyproject.toml.
+      - name: Install
+        run: uv sync --locked
+
+      - name: Checks
+        run: scripts/shared/check.sh
