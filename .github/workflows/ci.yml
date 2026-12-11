@@ -37,7 +37,8 @@ jobs:
       TIME_ZONE: America/Toronto
 
     steps:
-      - uses: actions/checkout@v7
+      # Pinned to a commit. To update, look up the newest release's commit.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false  # don't leave the GitHub token in .git/config
 
