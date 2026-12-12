@@ -35,6 +35,8 @@ jobs:
       DATABASE_HOST: localhost
       LANGUAGE_CODE: en-ca
       TIME_ZONE: America/Toronto
+      # Shows ruff's lint and format problems on the PR's lines.
+      RUFF_OUTPUT_FORMAT: github
 
     steps:
       # Pinned to a commit. To update, look up the newest release's commit.
