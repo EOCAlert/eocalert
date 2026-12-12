@@ -1,5 +1,5 @@
 # To bump the model: rename this file AND edit `name:` below to match.
-name: claude-sonnet-5-5
+name: claude-opus-5-5
 
 # Draft pull requests aren't reviewed: push freely, then mark it ready for one review.
 on:
