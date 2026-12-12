@@ -6,6 +6,7 @@
 # The repo is mounted over /app, so commands see your current code (no rebuild
 # needed) and files they create, such as migrations, land in your repo.
 # Packages come from the image: after changing dependencies, run scripts/build.sh.
+# Needs the local database: scripts/db.sh.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export DOCKER_CLI_HINTS=false
@@ -19,4 +20,5 @@ fi
 tty_flag=""
 if [ -t 0 ]; then tty_flag="-t"; fi
 
-(set -x; docker run --rm -i $tty_flag --env-file .env -v "$PWD":/app eocalert python manage.py "$@")
+. scripts/_db_flags.sh
+(set -x; docker run --rm -i $tty_flag --env-file .env $db_flags -v "$PWD":/app eocalert python manage.py "$@")

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Run the built image as it ships (gunicorn), with settings from .env.
-# Open http://localhost:8000/admin/ — stop with Ctrl+C or scripts/stop.sh.
+# Open http://localhost:8000/admin/ — stop with Ctrl+C.
 # The image holds the code from the last scripts/build.sh; rebuild after changes.
+# Needs the local database: scripts/db.sh.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export DOCKER_CLI_HINTS=false
@@ -11,4 +12,9 @@ if [ ! -f .env ]; then
   exit 1
 fi
 
-(set -x; docker run --rm --name eocalert --env-file .env -p 8000:8000 eocalert)
+. scripts/_db_flags.sh
+# Ctrl+C and closing the tab both stop it; Docker alone keeps it running when
+# the tab closes.
+trap 'docker stop eocalert >/dev/null 2>&1' INT HUP TERM
+(set -x; docker run --rm --name eocalert --env-file .env $db_flags -p 8000:8000 eocalert) &
+wait $! || true

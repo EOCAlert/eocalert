@@ -99,19 +99,20 @@ AUTH_PASSWORD_VALIDATORS = [
 ]
 
 
-# --- Database: Postgres only (Neon now, Azure Postgres later) ----------------
+# --- Database: Postgres only -------------------------------------------------
 
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.postgresql",
-        "NAME": env("DATABASE_NAME"),  # e.g. eocalert_dev_jrb
+        "NAME": env("DATABASE_NAME"),
         "USER": env("DATABASE_USER"),
         "PASSWORD": env("DATABASE_PASSWORD"),
         "HOST": env("DATABASE_HOST"),  # Neon: the direct host, not the pooler
         "PORT": os.environ.get("DATABASE_PORT", "5432"),
         "CONN_MAX_AGE": 600,  # reuse connections instead of reconnecting per request
         "CONN_HEALTH_CHECKS": True,  # Neon suspends idle databases; recheck reused ones
-        "OPTIONS": {"sslmode": "require"},  # Neon and Azure both require TLS
+        # TLS is required unless turned off, as for the local database (scripts/db.sh).
+        "OPTIONS": {"sslmode": os.environ.get("DATABASE_SSLMODE", "require")},
     }
 }
 

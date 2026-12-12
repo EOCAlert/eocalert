@@ -12,5 +12,6 @@ else
     echo "No .env file: copy .env.example to .env and fill it in." >&2
     exit 1
   fi
-  (set -x; docker run --rm -it --env-file .env eocalert bash)
+  . scripts/_db_flags.sh
+  (set -x; docker run --rm -it --env-file .env $db_flags eocalert bash)
 fi
