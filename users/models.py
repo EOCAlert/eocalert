@@ -1,7 +1,7 @@
 """The custom user model: EOCAlert's operators and admins."""
 
 import uuid
-from typing import Any
+from typing import Any, ClassVar
 
 from django.contrib.auth.models import AbstractUser, BaseUserManager
 from django.db import models
@@ -78,7 +78,7 @@ class User(AbstractUser):
 
     # django-types declares AbstractUser.objects as Django's username-based
     # UserManager; ours creates users by email, so the types differ on purpose.
-    objects = UserManager()  # ty: ignore[invalid-assignment]
+    objects: ClassVar[UserManager] = UserManager()  # ty: ignore[incompatible-attribute-override]
 
     class Meta:
         # Admin screens say "operator", so municipal admins don't confuse the

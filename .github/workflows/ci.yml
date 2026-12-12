@@ -1,4 +1,4 @@
-# Lint, format, types, and Django's checks on every pull request.
+# Lint, format, types, Django's checks, and the tests on every pull request.
 # Runs scripts/shared/check.sh, the same script you run locally.
 name: ci
 
@@ -23,8 +23,25 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
-    # Dummy settings so Django can load. Nothing here connects to a
-    # database, and none of these values are secrets.
+    # A throwaway Postgres for the tests, discarded after the run. Keep the
+    # version the same as scripts/db.sh.
+    services:
+      postgres:
+        image: postgres:18.7-trixie
+        env:
+          POSTGRES_DB: eocalert
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci-only
+        ports:
+          - 5432:5432
+        # Wait until it accepts connections before running the steps.
+        options: >-
+          --health-cmd "pg_isready -h localhost -U ci -d eocalert"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+
+    # Settings for this run only: none of these values are secrets.
     env:
       APP_ENV: dev
       SECRET_KEY: ci-only-not-secret
@@ -33,6 +50,7 @@ jobs:
       DATABASE_USER: ci
       DATABASE_PASSWORD: ci-only
       DATABASE_HOST: localhost
+      DATABASE_SSLMODE: disable
       LANGUAGE_CODE: en-ca
       TIME_ZONE: America/Toronto
       # Shows ruff's lint and format problems on the PR's lines.
