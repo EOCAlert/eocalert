@@ -10,7 +10,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 export DOCKER_CLI_HINTS=false
 
-# Match production's Postgres version.
+# Match production's Postgres version, and change .github/workflows/ci.yml with it.
 image="postgres:18.7-trixie"
 
 if ! grep -q '^DATABASE_HOST=localhost$' .env 2>/dev/null; then
