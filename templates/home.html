@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% load i18n static %}
+{% block title %}{% translate "Home" %}{% endblock %}
+{% block content %}
+  <header class="flex items-center gap-3">
+    <img src="{% static 'app_icon.svg' %}" alt="" class="size-10">
+    <h1 class="text-2xl font-bold tracking-tight">EOCAlert</h1>
+  </header>
+
+  {# One button per role that's on; the views check the role again. #}
+  <nav class="my-auto space-y-4 py-8" aria-label="{% translate 'Main menu' %}">
+    {% if user.is_eoc %}
+      <a href="{% url 'eoc' %}" class="block rounded-2xl px-6 py-7 shadow-sm focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-slate-500 bg-eoc text-white hover:bg-eoc-press">
+        <span class="block text-2xl font-bold">{% translate "EOC Emergency" %}</span>
+        <span class="mt-1 block text-white/90">{% translate "Call in staff and partners" %}</span>
+      </a>
+    {% endif %}
+    {% if user.is_ess %}
+      <a href="{% url 'ess' %}" class="block rounded-2xl px-6 py-7 shadow-sm focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-slate-500 bg-ess text-white hover:bg-ess-press">
+        <span class="block text-2xl font-bold">{% translate "ESS Emergency" %}</span>
+        <span class="mt-1 block text-white/90">{% translate "Call in support volunteers" %}</span>
+      </a>
+    {% endif %}
+    {% if user.is_staff %}
+      <a href="{% url 'admin:index' %}" class="block rounded-2xl px-6 py-7 shadow-sm focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-slate-500 border border-slate-300 bg-white hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800">
+        <span class="block text-2xl font-bold">{% translate "Admin" %}</span>
+        <span class="mt-1 block text-slate-600 dark:text-slate-400">{% translate "Operators and setup" %}</span>
+      </a>
+    {% endif %}
+    {% if not user.is_eoc and not user.is_ess and not user.is_staff %}
+      <p class="text-center text-lg">{% translate "You don't have access to anything yet. Ask an admin for access." %}</p>
+    {% endif %}
+  </nav>
+
+  <footer class="flex items-center justify-between gap-4 text-slate-600 dark:text-slate-400">
+    <span class="min-w-0 truncate">{{ user.name }}</span>
+    <form method="post" action="{% url 'logout' %}">
+      {% csrf_token %}
+      <button type="submit" class="cursor-pointer rounded-lg px-3 py-2 font-medium whitespace-nowrap underline underline-offset-4 hover:text-slate-900 dark:hover:text-slate-100">{% translate "Sign out" %}</button>
+    </form>
+  </footer>
+{% endblock %}
