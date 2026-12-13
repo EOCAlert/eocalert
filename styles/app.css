@@ -1,0 +1,12 @@
+/* EOCAlert's own pages. Tailwind generates static/css/app.css from this file and
+   the class names in templates/ when the Docker image is built. */
+@import "tailwindcss" source(none);
+@source "../templates";
+
+@theme {
+  /* One color per mode, so operators always know where they are. */
+  --color-eoc: var(--color-red-700);
+  --color-eoc-press: var(--color-red-800);
+  --color-ess: var(--color-blue-700);
+  --color-ess-press: var(--color-blue-800);
+}
