@@ -73,8 +73,8 @@ jobs:
               - Correctness: edge cases, error handling, transactions, race
                 conditions (double sends), validation
               - Migrations: data-loss risk, irreversible changes, locking on large tables
-              - Translations: every user-facing string marked for translation
-                (French and English are both required)
+              - Translations: every user-facing string marked for translation,
+                and translated into every language the app supports
               - Performance: N+1 queries, work inside loops, missing indexes
               - Phones: screens and admin changes that won't work at phone width
               - Types: weak or missing type hints, unvalidated input at boundaries
