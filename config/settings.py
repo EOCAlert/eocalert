@@ -93,6 +93,11 @@ LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "home"
 LOGOUT_REDIRECT_URL = "login"
 
+# Sign people out two hours after they last used EOCAlert, so nobody can send an alert
+# from a laptop or phone left unattended. Each page opened restarts the two hours.
+SESSION_COOKIE_AGE = 2 * 60 * 60  # seconds
+SESSION_SAVE_EVERY_REQUEST = True
+
 # Only the first superuser has a password; these rules apply to it.
 AUTH_PASSWORD_VALIDATORS = [
     {

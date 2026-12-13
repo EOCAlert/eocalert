@@ -1,8 +1,12 @@
 """Tests for the user model, its admin screens, signing in, and the home screen."""
 
+from datetime import timedelta
+from unittest.mock import patch
+
 from django.db import IntegrityError
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 
 from .models import User
 
@@ -94,6 +98,19 @@ class SignInTests(TestCase):
         self.assertRedirects(response, reverse("home"))
         self.assertRedirects(self.client.post(reverse("logout")), reverse("login"))
         self.assertEqual(self.client.get(reverse("home")).status_code, 302)
+
+    def test_signed_out_two_hours_after_last_use(self) -> None:
+        self.client.force_login(User.objects.get())
+        start = timezone.now()
+        # (minutes since signing in, still signed in?)
+        for minutes, signed_in in ((119, True), (238, True), (359, False)):
+            now = start + timedelta(minutes=minutes)
+            with (
+                self.subTest(minutes=minutes),
+                patch("django.utils.timezone.now", return_value=now),
+            ):
+                status = self.client.get(reverse("home")).status_code
+                self.assertEqual(status, 200 if signed_in else 302)
 
     def test_wrong_password_is_refused(self) -> None:
         response = self.client.post(
