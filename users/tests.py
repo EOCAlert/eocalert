@@ -120,6 +120,14 @@ class SignInTests(TestCase):
         self.assertContains(response, 'role="alert"')
         self.assertEqual(self.client.get(reverse("home")).status_code, 302)
 
+    def test_shows_the_version_in_the_phone_apps_only(self) -> None:
+        version = "EOCAlert 1.0 (iOS)"
+        in_app = self.client.get(
+            reverse("login"), headers={"user-agent": "Mozilla/5.0 EOCAlert/1.0 (iOS)"}
+        )
+        self.assertContains(in_app, version)
+        self.assertNotContains(self.client.get(reverse("login")), version)
+
 
 @plain_static_files
 class HomeTests(TestCase):
