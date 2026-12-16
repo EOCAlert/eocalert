@@ -1,13 +1,17 @@
 """Tests for the user model, its admin screens, signing in, and the home screen."""
 
+import os
 from datetime import timedelta
 from unittest.mock import patch
 
+from django.core.exceptions import ImproperlyConfigured
 from django.db import IntegrityError
 from django.http import HttpResponse
-from django.test import Client, TestCase, override_settings
+from django.test import Client, SimpleTestCase, TestCase, override_settings
 from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
+
+from config.settings import env_count
 
 from .models import User
 
@@ -81,6 +85,23 @@ class UserAdminTests(TestCase):
         self.assertFalse(user.is_ess)
         self.assertFalse(user.is_staff)
         self.assertFalse(user.has_usable_password())
+
+
+class SettingsTests(SimpleTestCase):
+    def test_a_count_must_be_set_to_a_whole_number(self) -> None:
+        for value in ("", "one", "-1", "1.5"):
+            with (
+                self.subTest(value=value),
+                patch.dict(os.environ, {"TRUSTED_PROXY_COUNT": value}),
+                self.assertRaisesMessage(ImproperlyConfigured, "TRUSTED_PROXY_COUNT"),
+            ):
+                env_count("TRUSTED_PROXY_COUNT")
+
+    def test_a_count_can_have_a_default(self) -> None:
+        with patch.dict(os.environ, {"TRUSTED_PROXY_COUNT": ""}):
+            self.assertEqual(env_count("TRUSTED_PROXY_COUNT", default="0"), 0)
+        with patch.dict(os.environ, {"TRUSTED_PROXY_COUNT": "1"}):
+            self.assertEqual(env_count("TRUSTED_PROXY_COUNT", default="0"), 1)
 
 
 def sign_in(client: Client, email: str, password: str, ip: str = "") -> HttpResponse:
@@ -198,6 +219,12 @@ class SignInTests(TestCase):
             sign_in(self.client, f"guess{n}@town.ca", "wrong", ip=f"203.0.113.{n}")
         response = sign_in(self.client, "dev@town.ca", "test-only", ip="203.0.113.99")
         self.assertContains(response, "Too many failed attempts")
+
+    def test_thirty_tries_a_minute_is_the_most_from_one_address(self) -> None:
+        for _ in range(30):
+            self.assertEqual(sign_in(self.client, "", "").status_code, 200)
+        response = sign_in(self.client, "dev@town.ca", "test-only")
+        self.assertContains(response, "Too many attempts", status_code=429)
 
     def test_admin_signs_in_on_the_same_page(self) -> None:
         admin_login = reverse("admin:login")

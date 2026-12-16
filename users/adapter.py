@@ -14,7 +14,7 @@ class AccountAdapter(DefaultAccountAdapter):
             "That email address and password don't match. Please try again."
         ),
         "too_many_login_attempts": _(
-            "Too many failed attempts. Please wait 5 minutes, then try again."
+            "Too many failed attempts. Please wait a few minutes, then try again."
         ),
     }
 

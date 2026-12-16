@@ -28,6 +28,16 @@ def env_list(name: str) -> list[str]:
     ]
 
 
+def env_count(name: str, default: str = "") -> int:
+    """Return an environment variable as a whole number, or stop with a clear message."""
+    value = os.environ.get(name, "").strip() or default
+    if not value.isdecimal():
+        raise ImproperlyConfigured(
+            f"{name} must be set to a whole number, 0 or more (got {value!r})."
+        )
+    return int(value)
+
+
 # --- Environment -------------------------------------------------------------
 
 APP_ENV = env("APP_ENV")
@@ -41,8 +51,11 @@ CSRF_TRUSTED_ORIGINS = env_list("CSRF_TRUSTED_ORIGINS")
 
 # How many proxies in front of EOCAlert add the visitor's address to
 # X-Forwarded-For: 0 locally, 1 on Cloud Run and Azure Container Apps. Sign-in
-# limits per address need it; a wrong value lets visitors fake their address.
-ALLAUTH_TRUSTED_PROXY_COUNT = int(os.environ.get("TRUSTED_PROXY_COUNT", "0"))
+# limits per address need it. Too high, and visitors can fake their address; too
+# low, and they all share one limit. So stg and prd must set it.
+ALLAUTH_TRUSTED_PROXY_COUNT = env_count(
+    "TRUSTED_PROXY_COUNT", default="0" if DEBUG else ""
+)
 
 
 # --- Applications ------------------------------------------------------------
@@ -117,7 +130,7 @@ ACCOUNT_USER_MODEL_USERNAME_FIELD = None
 ACCOUNT_SIGNUP_ENABLED = False
 ACCOUNT_SIGNUP_FIELDS = ["email*", "password1*"]
 ACCOUNT_EMAIL_VERIFICATION = "none"
-# No "Remember me" box: everyone gets the two hours below.
+# No "Remember me" box: everyone gets the two hours above.
 ACCOUNT_SESSION_REMEMBER = True
 # Limits on failed sign-ins (allauth's defaults, written out): 10 a minute from one
 # address, and 5 in 5 minutes for one email address, whoever tries. Kept in the

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% load i18n %}
 {% comment %}
-  Shown by django-allauth when one address opens the sign-in page too often
+  Shown by django-allauth when one address sends the sign-in form too often
   (settings.ACCOUNT_RATE_LIMITS). Failed passwords show on the sign-in page instead.
 {% endcomment %}
 {% block title %}{% translate "Too many attempts" %}{% endblock %}
