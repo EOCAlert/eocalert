@@ -26,6 +26,19 @@ wheels = [
 ]
 
 [[package]]
+name = "django-allauth"
+version = "65.23.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "asgiref" },
+    { name = "django" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/bd/f9/669bb751d47183232beb6adaaa1833f4f8e39bfb5cd862c2336f5438aebf/django_allauth-65.23.1.tar.gz", hash = "sha256:58388ee5b48b35f55c1cee975ca29056f0566fad91713ed07a2ed9a1016694cd", size = 2365882, upload-time = "2026-12-04T03:59:22.123Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/ba/dc/f0c24c30efd0b0868b06010d959ae97d8be9833e63f09dfa79b8e75de0d2/django_allauth-65.23.1-py3-none-any.whl", hash = "sha256:b85dbf022452243caa888fd3cae2e03d651f4270b751fe93f2e1bac9bfaed1e6", size = 2126638, upload-time = "2026-12-04T03:59:17.758Z" },
+]
+
+[[package]]
 name = "django-types"
 version = "0.25.0"
 source = { registry = "https://pypi.org/simple" }
@@ -40,6 +53,7 @@ version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
     { name = "django" },
+    { name = "django-allauth" },
     { name = "gunicorn" },
     { name = "psycopg", extra = ["binary"] },
     { name = "whitenoise" },
@@ -55,6 +69,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "django", specifier = "==6.1.4" },
+    { name = "django-allauth", specifier = "==65.23.1" },
     { name = "gunicorn", specifier = "==27.0.1" },
     { name = "psycopg", extras = ["binary"], specifier = "==3.3.10" },
     { name = "whitenoise", specifier = "==6.12.0" },

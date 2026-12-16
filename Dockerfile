@@ -47,6 +47,7 @@ RUN --mount=from=tailwind,source=/tailwindcss,target=/usr/local/bin/tailwindcss 
 # collectstatic doesn't touch the database, so build-only placeholders are enough.
 RUN APP_ENV=prd \
     SECRET_KEY=build-only \
+    TRUSTED_PROXY_COUNT=0 \
     LANGUAGE_CODE=en-ca \
     TIME_ZONE=UTC \
     DATABASE_NAME=build \

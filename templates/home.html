@@ -34,7 +34,7 @@
 
   <footer class="flex items-center justify-between gap-4 text-slate-600 dark:text-slate-400">
     <span class="min-w-0 truncate">{{ user.name }}</span>
-    <form method="post" action="{% url 'logout' %}">
+    <form method="post" action="{% url 'account_logout' %}">
       {% csrf_token %}
       <button type="submit" class="cursor-pointer rounded-lg px-3 py-2 font-medium whitespace-nowrap underline underline-offset-4 hover:text-slate-900 dark:hover:text-slate-100">{% translate "Sign out" %}</button>
     </form>
