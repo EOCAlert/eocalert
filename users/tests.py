@@ -6,7 +6,12 @@ from datetime import timedelta
 from unittest.mock import patch
 
 from django.core.exceptions import ImproperlyConfigured
-from django.db import IntegrityError, OperationalError, connection
+from django.db import (
+    IntegrityError,
+    OperationalError,
+    ProgrammingError,
+    connection,
+)
 from django.http import HttpResponse
 from django.test import Client, SimpleTestCase, TestCase, override_settings
 from django.urls import NoReverseMatch, reverse
@@ -107,14 +112,21 @@ class ErrorPageTests(TestCase):
             with self.subTest(debug=debug), lost, override_settings(DEBUG=debug):
                 response = self.client.get(reverse("home"))
                 self.assertContains(response, "Temporarily", status_code=503)
-                self.assertEqual(response.headers["Retry-After"], "5")
+                self.assertEqual(response.headers["Cache-Control"], "no-store")
+                # The same for a form that was being sent.
+                response = sign_in(self.client, "jane@town.ca", "any")
+                self.assertEqual(response.status_code, 503)
         # It works again by itself once the database is back.
         self.assertEqual(self.client.get(reverse("home")).status_code, 200)
 
     def test_any_other_error_is_not(self) -> None:
-        with patch("users.views.render", side_effect=ValueError):
-            response = self.client.get(reverse("home"))
-        self.assertContains(response, "Something went wrong", status_code=500)
+        for error in (ValueError, ProgrammingError):
+            with (
+                self.subTest(error=error),
+                patch("users.views.render", side_effect=error),
+            ):
+                response = self.client.get(reverse("home"))
+                self.assertContains(response, "Something went wrong", status_code=500)
 
 
 class SettingsTests(SimpleTestCase):

@@ -1,7 +1,9 @@
 """Answer 503 "temporarily unavailable" when the database can't be reached.
 
 Without this it would be an ordinary error, 500. The phone apps treat 503 as a site
-that's down for a moment: they show their own offline screen and keep trying.
+that's down for a moment: they show their own offline screen and keep trying. They
+never send a form again by themselves, so an alert can't go out twice.
+
 Works the same in dev, where the full error is still in the terminal.
 """
 
@@ -22,7 +24,8 @@ _DATABASE_DOWN = "eocalert.database_down"
 # this notes the reason at that moment, and the middleware below reads it.
 @receiver(got_request_exception)
 def note_database_error(request: HttpRequest | None = None, **kwargs: Any) -> None:
-    # Only a lost or refused connection: a mistake in a query is another error.
+    # Mostly a lost or refused connection, but also a query that timed out, for
+    # example. A mistake in the code raises other errors, and stays a 500.
     if request and isinstance(sys.exception(), (OperationalError, InterfaceError)):
         request.META[_DATABASE_DOWN] = True
 
@@ -36,7 +39,7 @@ def database_down_middleware(
             # Rendered without the request: looking up who is signed in would
             # need the database again.
             page = render_to_string("503.html")
-            return HttpResponse(page, status=503, headers={"Retry-After": "5"})
+            return HttpResponse(page, status=503, headers={"Cache-Control": "no-store"})
         return response
 
     return middleware
