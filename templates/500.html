@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% comment %}
+  Shown by Django in stg and prd when something unexpected fails. It's rendered
+  without the request, so it can't use user or native_app.
+{% endcomment %}
+{% block title %}{% translate "Something went wrong" %}{% endblock %}
+{% block content %}
+  <div class="my-auto text-center">
+    <h1 class="text-3xl font-bold tracking-tight">{% translate "Something went wrong" %}</h1>
+    <p class="mt-4 text-lg">{% translate "Please try again. If it keeps happening, tell your EOCAlert admin." %}</p>
+    <a href="{% url 'home' %}" class="mt-8 inline-block rounded-xl bg-slate-900 px-6 py-3.5 text-lg font-semibold text-white hover:bg-slate-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-500 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-300">{% translate "Home" %}</a>
+  </div>
+{% endblock %}

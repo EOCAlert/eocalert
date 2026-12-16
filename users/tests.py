@@ -1,11 +1,12 @@
 """Tests for the user model, its admin screens, signing in, and the home screen."""
 
+import logging
 import os
 from datetime import timedelta
 from unittest.mock import patch
 
 from django.core.exceptions import ImproperlyConfigured
-from django.db import IntegrityError
+from django.db import IntegrityError, OperationalError, connection
 from django.http import HttpResponse
 from django.test import Client, SimpleTestCase, TestCase, override_settings
 from django.urls import NoReverseMatch, reverse
@@ -85,6 +86,35 @@ class UserAdminTests(TestCase):
         self.assertFalse(user.is_ess)
         self.assertFalse(user.is_staff)
         self.assertFalse(user.has_usable_password())
+
+
+@plain_static_files
+class ErrorPageTests(TestCase):
+    def setUp(self) -> None:
+        self.client.force_login(User.objects.create_user("jane@town.ca", name="Jane"))
+        # Answer with the error page, as for a real visitor, instead of raising.
+        self.client.raise_request_exception = False
+        # Keep the expected errors out of the test output.
+        logging.disable(logging.ERROR)
+        self.addCleanup(logging.disable, logging.NOTSET)
+
+    def test_a_lost_database_is_temporary(self) -> None:
+        lost = patch.object(
+            connection, "ensure_connection", side_effect=OperationalError
+        )
+        # The same in dev and in production.
+        for debug in (False, True):
+            with self.subTest(debug=debug), lost, override_settings(DEBUG=debug):
+                response = self.client.get(reverse("home"))
+                self.assertContains(response, "Temporarily", status_code=503)
+                self.assertEqual(response.headers["Retry-After"], "5")
+        # It works again by itself once the database is back.
+        self.assertEqual(self.client.get(reverse("home")).status_code, 200)
+
+    def test_any_other_error_is_not(self) -> None:
+        with patch("users.views.render", side_effect=ValueError):
+            response = self.client.get(reverse("home"))
+        self.assertContains(response, "Something went wrong", status_code=500)
 
 
 class SettingsTests(SimpleTestCase):
