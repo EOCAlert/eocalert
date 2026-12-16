@@ -56,6 +56,10 @@ RUN APP_ENV=prd \
     DATABASE_HOST=build \
     python manage.py collectstatic --noinput
 
+# A new ID for each build, so open pages can tell that there's a newer EOCAlert
+# (config/build_id.py). Docker reuses the last one when nothing has changed.
+RUN python -c "import uuid; print(uuid.uuid4().hex)" > staticfiles/build_id.txt
+
 # Run as a non-root user. It gets a home directory: gunicorn keeps a control
 # socket there.
 RUN useradd --uid 1000 --create-home app

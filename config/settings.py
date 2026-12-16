@@ -105,6 +105,7 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "config.native_app.native_app",  # the phone app, if any
+                "config.build_id.build_id",  # which build is running
             ],
         },
     },
@@ -216,6 +217,9 @@ STORAGES = {
         "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"
     },
 }
+# Written by the Docker build (config/build_id.py); there's none with runserver.
+BUILD_ID_FILE = STATIC_ROOT / "build_id.txt"
+BUILD_ID = BUILD_ID_FILE.read_text().strip() if BUILD_ID_FILE.exists() else ""
 
 
 # --- Email (console for now; a real provider comes later) ---------------------
