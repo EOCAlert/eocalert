@@ -4,6 +4,7 @@ version = "0.1.0"
 requires-python = ">=3.15"
 dependencies = [
     "django==6.1.4",
+    "django-allauth==65.23.1",
     "gunicorn==27.0.1",
     "psycopg[binary]==3.3.10",
     "whitenoise==6.12.0",

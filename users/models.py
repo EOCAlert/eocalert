@@ -14,6 +14,12 @@ class UserManager(BaseUserManager["User"]):
 
     use_in_migrations = True
 
+    @classmethod
+    def normalize_email(cls, email: str | None) -> str:
+        # Store the whole address in lowercase (Django lowercases only the domain):
+        # sign-in looks addresses up in lowercase. Also used by the admin's forms.
+        return super().normalize_email(email).lower()
+
     def _create_user(
         self, email: str, password: str | None, **extra_fields: Any
     ) -> User:

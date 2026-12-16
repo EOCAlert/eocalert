@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% comment %}
+  Shown by django-allauth when one address opens the sign-in page too often
+  (settings.ACCOUNT_RATE_LIMITS). Failed passwords show on the sign-in page instead.
+{% endcomment %}
+{% block title %}{% translate "Too many attempts" %}{% endblock %}
+{% block content %}
+  <div class="my-auto text-center">
+    <h1 class="text-3xl font-bold tracking-tight">{% translate "Too many attempts" %}</h1>
+    <p class="mt-4 text-lg">{% translate "Please wait a minute, then try again." %}</p>
+    <a href="{% url 'account_login' %}" class="mt-8 inline-block rounded-xl bg-slate-900 px-6 py-3.5 text-lg font-semibold text-white hover:bg-slate-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-500 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-300">{% translate "Sign in" %}</a>
+  </div>
+{% endblock %}

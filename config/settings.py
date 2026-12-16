@@ -39,6 +39,11 @@ SECRET_KEY = env("SECRET_KEY")
 ALLOWED_HOSTS = env_list("ALLOWED_HOSTS")
 CSRF_TRUSTED_ORIGINS = env_list("CSRF_TRUSTED_ORIGINS")
 
+# How many proxies in front of EOCAlert add the visitor's address to
+# X-Forwarded-For: 0 locally, 1 on Cloud Run and Azure Container Apps. Sign-in
+# limits per address need it; a wrong value lets visitors fake their address.
+ALLAUTH_TRUSTED_PROXY_COUNT = int(os.environ.get("TRUSTED_PROXY_COUNT", "0"))
+
 
 # --- Applications ------------------------------------------------------------
 
@@ -49,6 +54,9 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    # Signing in (django-allauth)
+    "allauth",
+    "allauth.account",
     # EOCAlert apps
     "users",
 ]
@@ -65,6 +73,7 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.LoginRequiredMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "allauth.account.middleware.AccountMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"
@@ -90,14 +99,33 @@ TEMPLATES = [
 # --- Users -------------------------------------------------------------------
 
 AUTH_USER_MODEL = "users.User"
-LOGIN_URL = "login"
+LOGIN_URL = "account_login"
 LOGIN_REDIRECT_URL = "home"
-LOGOUT_REDIRECT_URL = "login"
+LOGOUT_REDIRECT_URL = "account_login"
 
 # Sign people out two hours after they last used EOCAlert, so nobody can send an alert
 # from a laptop or phone left unattended. Each page opened restarts the two hours.
 SESSION_COOKIE_AGE = 2 * 60 * 60  # seconds
 SESSION_SAVE_EVERY_REQUEST = True
+
+# Signing in, with django-allauth: by email address, never a username.
+AUTHENTICATION_BACKENDS = ["allauth.account.auth_backends.AuthenticationBackend"]
+ACCOUNT_ADAPTER = "users.adapter.AccountAdapter"
+ACCOUNT_LOGIN_METHODS = {"email"}
+ACCOUNT_USER_MODEL_USERNAME_FIELD = None
+# Nobody signs up: admins add operators in the admin screens.
+ACCOUNT_SIGNUP_ENABLED = False
+ACCOUNT_SIGNUP_FIELDS = ["email*", "password1*"]
+ACCOUNT_EMAIL_VERIFICATION = "none"
+# No "Remember me" box: everyone gets the two hours below.
+ACCOUNT_SESSION_REMEMBER = True
+# Limits on failed sign-ins (allauth's defaults, written out): 10 a minute from one
+# address, and 5 in 5 minutes for one email address, whoever tries. Kept in the
+# cache below, so every server sees the same counts.
+ACCOUNT_RATE_LIMITS = {
+    "login": "30/m/ip",
+    "login_failed": "10/m/ip,5/300s/key",
+}
 
 # Only the first superuser has a password; these rules apply to it.
 AUTH_PASSWORD_VALIDATORS = [
@@ -124,6 +152,20 @@ DATABASES = {
         "CONN_HEALTH_CHECKS": True,  # Neon suspends idle databases; recheck reused ones
         # TLS is required unless turned off, as for the local database (scripts/db.sh).
         "OPTIONS": {"sslmode": os.environ.get("DATABASE_SSLMODE", "require")},
+    }
+}
+
+
+# --- Cache: a table in the database ------------------------------------------
+
+# Holds the sign-in limits, shared by every server and kept across restarts.
+# The table is created by migrate (users/migrations/0002_cache_table.py).
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.db.DatabaseCache",
+        "LOCATION": "django_cache",
+        # Room for a burst of sign-in attempts; old entries expire on their own.
+        "OPTIONS": {"MAX_ENTRIES": 100_000},
     }
 }
 

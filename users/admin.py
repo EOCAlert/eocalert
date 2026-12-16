@@ -1,5 +1,6 @@
 """Admin screens for operators and admins."""
 
+from allauth.account.models import EmailAddress
 from django import forms
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as DjangoUserAdmin
@@ -88,3 +89,8 @@ class UserAdmin(DjangoUserAdmin):
     # Django's user add page explains "enter a username and password first";
     # use the standard add page instead, since there is neither.
     add_form_template = None
+
+
+# allauth's list of email addresses: not used, since each operator's address is on
+# the operator. Hidden, so admins don't wonder which list to edit.
+admin.site.unregister(EmailAddress)

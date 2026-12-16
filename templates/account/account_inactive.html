@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% load i18n %}
+{# Shown when the password is right but an admin has turned off this person's access. #}
+{% block title %}{% translate "Access turned off" %}{% endblock %}
+{% block content %}
+  <div class="my-auto text-center">
+    <h1 class="text-3xl font-bold tracking-tight">{% translate "Access turned off" %}</h1>
+    <p class="mt-4 text-lg">{% translate "Your access to EOCAlert is turned off. Ask an admin to turn it back on." %}</p>
+    <a href="{% url 'account_login' %}" class="mt-8 inline-block rounded-xl bg-slate-900 px-6 py-3.5 text-lg font-semibold text-white hover:bg-slate-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-500 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-300">{% translate "Sign in" %}</a>
+  </div>
+{% endblock %}
