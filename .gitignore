@@ -18,6 +18,9 @@ staticfiles/
 media/
 *.sqlite3
 
+# --- Cloud settings: each environment's own values (copy cloud/*/*.env.example) ---
+/cloud/*/*.env
+
 # --- Editor & OS ---
 .DS_Store
 .idea/
