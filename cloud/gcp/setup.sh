@@ -36,6 +36,10 @@ if [ -z "$PROJECT" ] || [ -z "$REGION" ] || [ -z "$DATABASE" ]; then
   echo "Set PROJECT, REGION and DATABASE in $settings." >&2
   exit 1
 fi
+if [ "$DATABASE" != neon ]; then
+  echo "DATABASE=$DATABASE in $settings isn't supported yet: only neon. Cloud SQL comes later." >&2
+  exit 1
+fi
 # A guard against a wrong or copied project ID, such as stg.env still naming
 # production: it must be named for EOCAlert and for this environment.
 case "$PROJECT" in
@@ -134,24 +138,37 @@ run gcloud artifacts repositories set-cleanup-policies eocalert --location="$REG
   --policy=cloud/gcp/cleanup-policy.json --no-dry-run --format=none "$p"
 done_step "Keeps the 10 newest images."
 
-# none: no such secret. empty: the secret exists with no usable value, as an
-# interrupted run can leave it. ready: it has a value. If Google can't be asked,
-# this fails, and the script stops: it never guesses, so it can't replace a
-# secret that's in use.
+# none: no such secret. empty: the secret exists with no value at all, as an
+# interrupted run can leave it. disabled: it has values, but someone has turned
+# them all off. ready: it has a value in use. If Google can't be asked, this
+# fails, and the script stops: it never guesses, so it can't replace a secret
+# that's in use.
 secret_state() {
-  local found versions
+  local found all enabled
   found="$(gcloud secrets list --format='value(name.basename())' "$p")" || return 1
   if ! printf '%s\n' "$found" | grep -qx "$1"; then
     echo none
     return
   fi
-  versions="$(gcloud secrets versions list "$1" --filter=state:ENABLED --limit=1 \
+  all="$(gcloud secrets versions list "$1" --limit=1 --format='value(name)' "$p")" || return 1
+  enabled="$(gcloud secrets versions list "$1" --filter=state:ENABLED --limit=1 \
     --format='value(name)' "$p")" || return 1
-  if [ -z "$versions" ]; then echo empty; else echo ready; fi
+  if [ -n "$enabled" ]; then
+    echo ready
+  elif [ -n "$all" ]; then
+    echo disabled
+  else
+    echo empty
+  fi
 }
 check_secret() {
   if ! state="$(secret_state "$1")"; then
     echo "Couldn't check $1 in $PROJECT, so nothing was changed. Try again." >&2
+    exit 1
+  fi
+  if [ "$state" = disabled ]; then
+    echo "Every version of $1 in $PROJECT is turned off, perhaps on purpose. This script" >&2
+    echo "won't replace it: turn a version back on, or add a new one, in Secret Manager." >&2
     exit 1
   fi
 }
@@ -179,7 +196,8 @@ else
     echo "Build the image first: scripts/build.sh" >&2
     exit 1
   fi
-  if ! key="$(docker run --rm eocalert python -c \
+  # No network: the key is made entirely inside the container.
+  if ! key="$(docker run --rm --network=none eocalert python -c \
     "from django.core.management.utils import get_random_secret_key as k; print(k(), end='')")"; then
     key=""
   fi
@@ -197,7 +215,8 @@ step "Secret: database-password ($DATABASE)"
 check_secret database-password
 if [ "$state" = ready ]; then
   already
-elif [ "$DATABASE" = "neon" ]; then
+else
+  # Neon, checked at the start.
   echo "In Neon: Connect, choose the $environment branch, the eocalert database and the"
   echo "neondb_owner role, then Show password, and copy only the password."
   IFS= read -rs -p "Paste the password (it won't show), then press Return: " password
@@ -209,9 +228,6 @@ elif [ "$DATABASE" = "neon" ]; then
   printf %s "$password" | store_secret database-password "$state"
   unset password
   done_step "Stored."
-else
-  echo "DATABASE=$DATABASE isn't supported yet: only neon. Cloud SQL comes later." >&2
-  exit 1
 fi
 
 step "The account Cloud Run runs as: eocalert-run"
