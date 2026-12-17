@@ -52,10 +52,10 @@ p="--project=$PROJECT"
 # A heading before each part, and a blank line after it, so the output is easy to follow.
 step() { printf '== %s\n' "$*"; }
 done_step() { printf '%s\n\n' "$*"; }
-# Shows a command, runs it, then leaves a blank line. Secrets never appear in a
-# command line.
 # For a part that exists already: the same blank line as after a command.
 already() { printf 'Already there.\n\n'; }
+# Shows a command, runs it, then leaves a blank line. Secrets never appear in a
+# command line.
 run() {
   printf '$ %s\n' "$*"
   local status=0
@@ -64,6 +64,12 @@ run() {
   return "$status"
 }
 
+for tool in gcloud docker; do
+  if ! command -v "$tool" >/dev/null; then
+    echo "Install $tool first: see the book, Chapter 27." >&2
+    exit 1
+  fi
+done
 account="$(gcloud config get account 2>/dev/null)"
 if [ -z "$account" ]; then
   echo "Sign in first: gcloud auth login" >&2
@@ -75,12 +81,12 @@ EOCAlert setup for $PROJECT, in $REGION, as $account
 
 It will:
   1. turn on Cloud Run, Artifact Registry, Secret Manager and Cloud Build
-  2. create image storage named eocalert, keeping only the 3 newest images
+  2. create image storage named eocalert, keeping only the 10 newest images
   3. create the secrets secret-key and database-password ($DATABASE)
   4. create the account eocalert-run, which can read only those two secrets
 
 It skips what already exists. The only thing it deletes is images older than
-the 3 newest, which Google removes by itself from then on.
+the 10 newest, which Google removes by itself from then on.
 
 EOF
 read -r -p "Continue? (y/N) " answer
@@ -122,21 +128,31 @@ else
   run gcloud artifacts repositories create eocalert --repository-format=docker \
     --location="$REGION" --description="EOCAlert container images" "$p"
 fi
-# Keep the 3 newest images and delete the rest, to stay within the free storage.
+# Keep the 10 newest images, so going back to an earlier version still works, and
+# delete the rest, to stay within the free storage.
 run gcloud artifacts repositories set-cleanup-policies eocalert --location="$REGION" \
   --policy=cloud/gcp/cleanup-policy.json --no-dry-run --format=none "$p"
-done_step "Keeps the 3 newest images."
+done_step "Keeps the 10 newest images."
 
 # none: no such secret. empty: the secret exists with no usable value, as an
-# interrupted run can leave it. ready: it has a value.
+# interrupted run can leave it. ready: it has a value. If Google can't be asked,
+# this fails, and the script stops: it never guesses, so it can't replace a
+# secret that's in use.
 secret_state() {
-  if ! gcloud secrets describe "$1" "$p" >/dev/null 2>&1; then
+  local found versions
+  found="$(gcloud secrets list --format='value(name.basename())' "$p")" || return 1
+  if ! printf '%s\n' "$found" | grep -qx "$1"; then
     echo none
-  elif [ -z "$(gcloud secrets versions list "$1" --filter=state:ENABLED --limit=1 \
-    --format='value(name)' "$p")" ]; then
-    echo empty
-  else
-    echo ready
+    return
+  fi
+  versions="$(gcloud secrets versions list "$1" --filter=state:ENABLED --limit=1 \
+    --format='value(name)' "$p")" || return 1
+  if [ -z "$versions" ]; then echo empty; else echo ready; fi
+}
+check_secret() {
+  if ! state="$(secret_state "$1")"; then
+    echo "Couldn't check $1 in $PROJECT, so nothing was changed. Try again." >&2
+    exit 1
   fi
 }
 # Stores what's piped in as the secret's value, creating the secret if needed.
@@ -150,17 +166,23 @@ store_secret() {
 }
 
 step "Secret: secret-key, Django's signing key"
-state="$(secret_state secret-key)"
+check_secret secret-key
 if [ "$state" = ready ]; then
   echo "Already there. To replace it, add a new version (everyone is signed out once)."
   echo
 else
+  if ! docker info >/dev/null 2>&1; then
+    echo "Docker isn't running: start Docker Desktop, then run this again." >&2
+    exit 1
+  fi
   if ! docker image inspect eocalert >/dev/null 2>&1; then
     echo "Build the image first: scripts/build.sh" >&2
     exit 1
   fi
-  key="$(docker run --rm eocalert python -c \
-    "from django.core.management.utils import get_random_secret_key as k; print(k(), end='')")"
+  if ! key="$(docker run --rm eocalert python -c \
+    "from django.core.management.utils import get_random_secret_key as k; print(k(), end='')")"; then
+    key=""
+  fi
   # Django's keys are 50 characters: anything shorter means something went wrong.
   if [ "${#key}" -lt 50 ]; then
     echo "Couldn't make the secret key with the eocalert image. Nothing was stored." >&2
@@ -172,13 +194,13 @@ else
 fi
 
 step "Secret: database-password ($DATABASE)"
-state="$(secret_state database-password)"
+check_secret database-password
 if [ "$state" = ready ]; then
   already
 elif [ "$DATABASE" = "neon" ]; then
   echo "In Neon: Connect, choose the $environment branch, the eocalert database and the"
   echo "neondb_owner role, then Show password, and copy only the password."
-  read -rs -p "Paste the password (it won't show), then press Return: " password
+  IFS= read -rs -p "Paste the password (it won't show), then press Return: " password
   echo
   if [ -z "$password" ]; then
     echo "No password given. Nothing was stored." >&2

@@ -1,8 +1,8 @@
 [
   {
-    "name": "keep-3-newest",
+    "name": "keep-10-newest",
     "action": { "type": "Keep" },
-    "mostRecentVersions": { "keepCount": 3 }
+    "mostRecentVersions": { "keepCount": 10 }
   },
   {
     "name": "delete-older",
