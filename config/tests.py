@@ -1,4 +1,10 @@
-"""Tests for recognizing the phone apps, and for the build ID."""
+"""Tests for recognizing the phone apps, the build ID, and the cloud settings."""
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
 
 from django.test import RequestFactory, SimpleTestCase, override_settings
 from django.urls import reverse
@@ -50,3 +56,62 @@ class BuildIdTests(SimpleTestCase):
         with override_settings(BUILD_ID=""):
             response = self.client.get(reverse("account_login"))
         self.assertNotContains(response, "refresh.js")
+
+
+class CloudSettingsTests(SimpleTestCase):
+    """The settings for stg and prd, which the other tests (in dev) never load."""
+
+    def settings_for(self, app_env: str) -> dict[str, object]:
+        names = [
+            "DEBUG",
+            "SECURE_PROXY_SSL_HEADER",
+            "SECURE_SSL_REDIRECT",
+            "SESSION_COOKIE_SECURE",
+            "CSRF_COOKIE_SECURE",
+            "SECURE_HSTS_SECONDS",
+        ]
+        code = (
+            "import json, config.settings as s; "
+            f"print(json.dumps({{n: getattr(s, n, None) for n in {names!r}}}))"
+        )
+        environment = {
+            "PATH": os.environ.get("PATH", ""),
+            "APP_ENV": app_env,
+            "SECRET_KEY": "test-only",
+            "TRUSTED_PROXY_COUNT": "1",
+            "DATABASE_NAME": "test",
+            "DATABASE_USER": "test",
+            "DATABASE_PASSWORD": "test",
+            "DATABASE_HOST": "test",
+            "LANGUAGE_CODE": "en-ca",
+            "TIME_ZONE": "America/Toronto",
+        }
+        result = subprocess.run(
+            [sys.executable, "-c", code],
+            env=environment,
+            cwd=Path(__file__).resolve().parent.parent,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        return json.loads(result.stdout)
+
+    def test_the_cloud_uses_https_only(self) -> None:
+        for app_env in ("stg", "prd"):
+            with self.subTest(app_env=app_env):
+                settings = self.settings_for(app_env)
+                self.assertFalse(settings["DEBUG"])
+                self.assertEqual(
+                    settings["SECURE_PROXY_SSL_HEADER"],
+                    ["HTTP_X_FORWARDED_PROTO", "https"],
+                )
+                self.assertTrue(settings["SECURE_SSL_REDIRECT"])
+                self.assertTrue(settings["SESSION_COOKIE_SECURE"])
+                self.assertTrue(settings["CSRF_COOKIE_SECURE"])
+                self.assertEqual(settings["SECURE_HSTS_SECONDS"], 365 * 24 * 60 * 60)
+
+    def test_a_computer_doesnt(self) -> None:
+        settings = self.settings_for("dev")
+        self.assertTrue(settings["DEBUG"])
+        self.assertIsNone(settings["SECURE_PROXY_SSL_HEADER"])
+        self.assertFalse(settings["SECURE_SSL_REDIRECT"])

@@ -46,8 +46,10 @@ case "$DATABASE_HOST" in
     exit 1
     ;;
 esac
+# Only the letters, digits, dots and hyphens of an address: anything else, such as
+# a comma or *, could let other addresses through Django's checks.
 case "$HOST" in
-  */* | *:* | *' '*)
+  *[!A-Za-z0-9.-]*)
     echo "HOST in $settings must be a name only, such as eocalert.yourmunicipality.ca," >&2
     echo "without https:// or a slash." >&2
     exit 1
