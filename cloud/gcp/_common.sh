@@ -2,6 +2,7 @@
 # environment's settings, and the way each script shows its work. Not run on its
 # own: each script loads it with ". cloud/gcp/_common.sh".
 # shellcheck shell=bash
+# shellcheck disable=SC2034  # settings and helpers are used by the scripts
 
 export DOCKER_CLI_HINTS=false
 
@@ -29,6 +30,8 @@ load_settings() {
     echo "$settings has Windows line endings: save it with Unix (LF) line endings." >&2
     exit 1
   fi
+  # Used by the scripts that load this file.
+  # shellcheck disable=SC2034
   PROJECT=""
   REGION=""
   DATABASE=""
@@ -37,6 +40,7 @@ load_settings() {
   LANGUAGE_CODE=""
   TIME_ZONE=""
   HOST=""
+  HSTS_SECONDS=""
   # shellcheck source=/dev/null
   . "$settings"
 
@@ -79,6 +83,12 @@ load_settings() {
   # Only the letters, digits, dots and hyphens of an address: anything else, such
   # as a comma or *, could let other addresses through Django's checks. A leading
   # dot would let in every address under the domain.
+  case "$HSTS_SECONDS" in
+    *[!0-9]*)
+      echo "HSTS_SECONDS in $settings must be a number of seconds, such as 3600." >&2
+      exit 1
+      ;;
+  esac
   case "$HOST" in
     *[!A-Za-z0-9.-]* | .* | *. | -* | *- | *..*)
       echo "HOST in $settings must be a name only, such as eocalert.yourmunicipality.ca," >&2

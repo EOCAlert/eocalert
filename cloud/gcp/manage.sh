@@ -56,7 +56,9 @@ live_version() { printf '%s\n' "$live_secrets" | awk -F, -v n="$1" '$1 == n { pr
 key_version="$(live_version SECRET_KEY)"
 password_version="$(live_version DATABASE_PASSWORD)"
 if [ -z "$key_version" ] || [ -z "$password_version" ]; then
-  echo "Couldn't find which secrets the live service uses: deploy it again first." >&2
+  echo "Couldn't read which secret versions the live service uses. It may not be" >&2
+  echo "deployed yet (cloud/gcp/deploy.sh $environment), or gcloud's output has changed:" >&2
+  echo "  gcloud run services describe eocalert $r $p" >&2
   exit 1
 fi
 if ! SECRET_KEY="$(gcloud secrets versions access "$key_version" --secret=secret-key "$p")" ||

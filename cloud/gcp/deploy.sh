@@ -78,6 +78,7 @@ DATABASE_USER: "$DATABASE_USER"
 DATABASE_HOST: "$DATABASE_HOST"
 LANGUAGE_CODE: "$LANGUAGE_CODE"
 TIME_ZONE: "$TIME_ZONE"
+HSTS_SECONDS: "${HSTS_SECONDS:-3600}"
 EOF
 
 # Each secret's newest version, by number. With "latest", Cloud Run would look it
@@ -156,6 +157,20 @@ elif [ "$used" != "$image" ]; then
   exit 1
 fi
 done_step "Migrated."
+
+# Just before starting: the job must still hold this image. If another deploy
+# changed it since, that deploy is newer, so this one steps aside.
+current="$(gcloud run jobs describe "$job" \
+  --format='value(spec.template.spec.template.spec.containers[0].image)' "$r" "$p" 2>/dev/null || true)"
+if [ -n "$current" ] && [ "$current" != "$image" ]; then
+  echo "Another deploy has started since the migrations ran, so this version wasn't" >&2
+  echo "started: the newer deploy will start its own." >&2
+  exit 1
+elif [ -z "$current" ] && [ "$environment" = prd ]; then
+  echo "Couldn't check the migration job just before starting, so the new version" >&2
+  echo "wasn't started. Run this again." >&2
+  exit 1
+fi
 
 step "Starting version $version"
 # Public, because EOCAlert does its own sign-in. Scales to zero when unused, and

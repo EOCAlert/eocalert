@@ -13,5 +13,7 @@ else
     exit 1
   fi
   . scripts/_db_flags.sh
+  # $db_flags holds several flags: split on purpose.
+  # shellcheck disable=SC2086
   (set -x; docker run --rm -it --env-file .env $db_flags eocalert bash)
 fi

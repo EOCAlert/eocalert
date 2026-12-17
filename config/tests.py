@@ -61,7 +61,9 @@ class BuildIdTests(SimpleTestCase):
 class CloudSettingsTests(SimpleTestCase):
     """The settings for stg and prd, which the other tests (in dev) never load."""
 
-    def settings_for(self, app_env: str) -> dict[str, object]:
+    def settings_for(
+        self, app_env: str, without: str = "", fails: bool = False
+    ) -> dict[str, object]:
         names = [
             "DEBUG",
             "SECURE_PROXY_SSL_HEADER",
@@ -90,6 +92,7 @@ class CloudSettingsTests(SimpleTestCase):
             "LANGUAGE_CODE": "en-ca",
             "TIME_ZONE": "America/Toronto",
         }
+        environment.pop(without, None)
         result = subprocess.run(
             [sys.executable, "-c", code],
             env=environment,
@@ -98,6 +101,9 @@ class CloudSettingsTests(SimpleTestCase):
             text=True,
             check=False,  # checked below, showing the reason
         )
+        if fails:
+            self.assertNotEqual(result.returncode, 0)
+            return {"error": result.stderr}
         # If the settings can't load, show why.
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
@@ -114,7 +120,8 @@ class CloudSettingsTests(SimpleTestCase):
                 self.assertTrue(settings["SECURE_SSL_REDIRECT"])
                 self.assertTrue(settings["SESSION_COOKIE_SECURE"])
                 self.assertTrue(settings["CSRF_COOKIE_SECURE"])
-                self.assertEqual(settings["SECURE_HSTS_SECONDS"], 365 * 24 * 60 * 60)
+                # An hour until HSTS_SECONDS raises it.
+                self.assertEqual(settings["SECURE_HSTS_SECONDS"], 3600)
                 # Only the two deliberate ones: any other warning must be fixed.
                 self.assertEqual(
                     settings["SILENCED_SYSTEM_CHECKS"],
@@ -131,3 +138,11 @@ class CloudSettingsTests(SimpleTestCase):
         self.assertFalse(settings["CSRF_COOKIE_SECURE"])
         self.assertEqual(settings["SECURE_HSTS_SECONDS"], 0)
         self.assertEqual(settings["SILENCED_SYSTEM_CHECKS"], [])
+
+    def test_the_cloud_needs_allowed_hosts(self) -> None:
+        for app_env in ("stg", "prd"):
+            with self.subTest(app_env=app_env):
+                result = self.settings_for(app_env, without="ALLOWED_HOSTS", fails=True)
+                self.assertIn("Set ALLOWED_HOSTS", str(result["error"]))
+        # A computer doesn't: localhost works without it.
+        self.assertTrue(self.settings_for("dev", without="ALLOWED_HOSTS")["DEBUG"])

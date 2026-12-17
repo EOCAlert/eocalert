@@ -81,7 +81,7 @@ done_step "Keeps the 10 newest images."
 secret_state() {
   local found all enabled
   found="$(gcloud secrets list --format='value(name.basename())' "$p")" || return 1
-  if ! printf '%s\n' "$found" | grep -qx "$1"; then
+  if ! grep -qx "$1" <<<"$found"; then
     echo none
     return
   fi
