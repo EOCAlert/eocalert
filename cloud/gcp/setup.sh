@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Set up one environment on Google Cloud: everything EOCAlert needs before its
-# first deploy. Safe to run again: it skips what already exists.
-#   cloud/gcp/setup.sh prd
+# first deploy. Safe to run again: it skips what already exists, and finishes
+# what an interrupted run left undone.
 #   cloud/gcp/setup.sh stg
+#   cloud/gcp/setup.sh prd
 # Reads cloud/gcp/<environment>.env (copy <environment>.env.example first).
+# The project's ID must contain "eocalert" and end in -stg or -prd, matching.
 # Needs gcloud, signed in (gcloud auth login), and the eocalert image built
 # (scripts/build.sh), which makes the secret key.
 #
@@ -14,12 +16,17 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 export DOCKER_CLI_HINTS=false
 
-environment="${1:-}"
-settings="cloud/gcp/$environment.env"
-if [ -z "$environment" ] || [ ! -f "$settings" ]; then
-  echo "Usage: cloud/gcp/setup.sh prd|stg, with cloud/gcp/<environment>.env filled in." >&2
+usage() {
+  echo "Usage: cloud/gcp/setup.sh stg|prd, with cloud/gcp/<environment>.env filled in." >&2
   exit 1
-fi
+}
+environment="${1:-}"
+case "$environment" in
+  stg | prd) ;;
+  *) usage ;;
+esac
+settings="cloud/gcp/$environment.env"
+[ -f "$settings" ] || usage
 PROJECT=""
 REGION=""
 DATABASE=""
@@ -29,18 +36,33 @@ if [ -z "$PROJECT" ] || [ -z "$REGION" ] || [ -z "$DATABASE" ]; then
   echo "Set PROJECT, REGION and DATABASE in $settings." >&2
   exit 1
 fi
-# A guard against a wrong or copied project ID: EOCAlert's projects are named for it.
+# A guard against a wrong or copied project ID, such as stg.env still naming
+# production: it must be named for EOCAlert and for this environment.
 case "$PROJECT" in
-  *eocalert*) ;;
+  *eocalert*-"$environment") ;;
   *)
-    echo "$PROJECT doesn't look like an EOCAlert project: its ID must contain \"eocalert\"." >&2
+    echo "$PROJECT doesn't look like EOCAlert's $environment project: its ID must" >&2
+    echo "contain \"eocalert\" and end in -$environment. Check $settings." >&2
     exit 1
     ;;
 esac
 
 # Every command names its project and region: never gcloud's default project.
 p="--project=$PROJECT"
-step() { printf '\n== %s\n' "$*"; }
+# A heading before each part, and a blank line after it, so the output is easy to follow.
+step() { printf '== %s\n' "$*"; }
+done_step() { printf '%s\n\n' "$*"; }
+# Shows a command, runs it, then leaves a blank line. Secrets never appear in a
+# command line.
+# For a part that exists already: the same blank line as after a command.
+already() { printf 'Already there.\n\n'; }
+run() {
+  printf '$ %s\n' "$*"
+  local status=0
+  "$@" || status=$?
+  echo
+  return "$status"
+}
 
 account="$(gcloud config get account 2>/dev/null)"
 if [ -z "$account" ]; then
@@ -53,77 +75,118 @@ EOCAlert setup for $PROJECT, in $REGION, as $account
 
 It will:
   1. turn on Cloud Run, Artifact Registry, Secret Manager and Cloud Build
-  2. create image storage named eocalert, keeping the 3 newest images
+  2. create image storage named eocalert, keeping only the 3 newest images
   3. create the secrets secret-key and database-password ($DATABASE)
   4. create the account eocalert-run, which can read only those two secrets
 
-It skips what already exists, and deletes nothing.
+It skips what already exists. The only thing it deletes is images older than
+the 3 newest, which Google removes by itself from then on.
+
 EOF
 read -r -p "Continue? (y/N) " answer
 if [ "$answer" != "y" ] && [ "$answer" != "Y" ]; then
   echo "Stopped. Nothing was changed."
   exit 1
 fi
+echo
 
 step "Checking the billing for $PROJECT"
-if [ "$(gcloud billing projects describe "$PROJECT" --format='value(billingEnabled)')" != "True" ]; then
+if ! billing="$(gcloud billing projects describe "$PROJECT" --format='value(billingEnabled)')"; then
+  echo "Couldn't read $PROJECT's billing: check the project ID in $settings, and that" >&2
+  echo "$account can open the project in the Google Cloud console." >&2
+  exit 1
+fi
+if [ "$billing" != "True" ]; then
   echo "$PROJECT isn't linked to a billing account. Link it in the Google Cloud console" >&2
   echo "(Billing, then Link a billing account), then run this again." >&2
   exit 1
 fi
-echo "Billing is linked."
+done_step "Billing is linked."
 
 step "Turning on Cloud Run, Artifact Registry, Secret Manager and Cloud Build"
-gcloud services enable run.googleapis.com artifactregistry.googleapis.com \
-  secretmanager.googleapis.com cloudbuild.googleapis.com "$p"
+services="run.googleapis.com artifactregistry.googleapis.com secretmanager.googleapis.com cloudbuild.googleapis.com"
+printf '$ gcloud services enable %s %s\n' "$services" "$p"
+# Google answers with a long operation ID: shown only if something goes wrong.
+# shellcheck disable=SC2086
+if ! output="$(gcloud services enable $services "$p" 2>&1)"; then
+  echo "$output" >&2
+  exit 1
+fi
+echo
+done_step "On."
 
 step "Image storage: the eocalert repository in $REGION"
 if gcloud artifacts repositories describe eocalert --location="$REGION" "$p" >/dev/null 2>&1; then
-  echo "Already there."
+  already
 else
-  gcloud artifacts repositories create eocalert --repository-format=docker \
+  run gcloud artifacts repositories create eocalert --repository-format=docker \
     --location="$REGION" --description="EOCAlert container images" "$p"
 fi
 # Keep the 3 newest images and delete the rest, to stay within the free storage.
-gcloud artifacts repositories set-cleanup-policies eocalert --location="$REGION" \
-  --policy=cloud/gcp/cleanup-policy.json --no-dry-run "$p" >/dev/null
-echo "Keeps the 3 newest images."
+run gcloud artifacts repositories set-cleanup-policies eocalert --location="$REGION" \
+  --policy=cloud/gcp/cleanup-policy.json --no-dry-run --format=none "$p"
+done_step "Keeps the 3 newest images."
 
-# Creates a secret from what's piped in, unless it exists. Never prints the value.
-create_secret() {
-  gcloud secrets create "$1" --data-file=- --replication-policy=user-managed \
-    --locations="$REGION" "$p" >/dev/null
-  echo "Created."
+# none: no such secret. empty: the secret exists with no usable value, as an
+# interrupted run can leave it. ready: it has a value.
+secret_state() {
+  if ! gcloud secrets describe "$1" "$p" >/dev/null 2>&1; then
+    echo none
+  elif [ -z "$(gcloud secrets versions list "$1" --filter=state:ENABLED --limit=1 \
+    --format='value(name)' "$p")" ]; then
+    echo empty
+  else
+    echo ready
+  fi
 }
-has_secret() { gcloud secrets describe "$1" "$p" >/dev/null 2>&1; }
+# Stores what's piped in as the secret's value, creating the secret if needed.
+store_secret() {
+  if [ "$2" = none ]; then
+    run gcloud secrets create "$1" --data-file=- --replication-policy=user-managed \
+      --locations="$REGION" "$p"
+  else
+    run gcloud secrets versions add "$1" --data-file=- "$p"
+  fi
+}
 
 step "Secret: secret-key, Django's signing key"
-if has_secret secret-key; then
+state="$(secret_state secret-key)"
+if [ "$state" = ready ]; then
   echo "Already there. To replace it, add a new version (everyone is signed out once)."
+  echo
 else
   if ! docker image inspect eocalert >/dev/null 2>&1; then
     echo "Build the image first: scripts/build.sh" >&2
     exit 1
   fi
-  docker run --rm eocalert python -c \
-    "from django.core.management.utils import get_random_secret_key as k; print(k(), end='')" \
-    | create_secret secret-key
+  key="$(docker run --rm eocalert python -c \
+    "from django.core.management.utils import get_random_secret_key as k; print(k(), end='')")"
+  # Django's keys are 50 characters: anything shorter means something went wrong.
+  if [ "${#key}" -lt 50 ]; then
+    echo "Couldn't make the secret key with the eocalert image. Nothing was stored." >&2
+    exit 1
+  fi
+  printf %s "$key" | store_secret secret-key "$state"
+  unset key
+  done_step "Stored."
 fi
 
 step "Secret: database-password ($DATABASE)"
-if has_secret database-password; then
-  echo "Already there."
+state="$(secret_state database-password)"
+if [ "$state" = ready ]; then
+  already
 elif [ "$DATABASE" = "neon" ]; then
-  echo "In Neon: Connect, choose this environment's branch, the eocalert database and"
-  echo "the neondb_owner role, then Show password, and copy only the password."
-  read -rs -p "Paste the password (it won't show): " password
+  echo "In Neon: Connect, choose the $environment branch, the eocalert database and the"
+  echo "neondb_owner role, then Show password, and copy only the password."
+  read -rs -p "Paste the password (it won't show), then press Return: " password
   echo
   if [ -z "$password" ]; then
-    echo "No password given." >&2
+    echo "No password given. Nothing was stored." >&2
     exit 1
   fi
-  printf %s "$password" | create_secret database-password
+  printf %s "$password" | store_secret database-password "$state"
   unset password
+  done_step "Stored."
 else
   echo "DATABASE=$DATABASE isn't supported yet: only neon. Cloud SQL comes later." >&2
   exit 1
@@ -132,15 +195,29 @@ fi
 step "The account Cloud Run runs as: eocalert-run"
 runner="eocalert-run@$PROJECT.iam.gserviceaccount.com"
 if gcloud iam service-accounts describe "$runner" "$p" >/dev/null 2>&1; then
-  echo "Already there."
+  already
 else
-  gcloud iam service-accounts create eocalert-run --display-name="EOCAlert on Cloud Run" "$p"
+  run gcloud iam service-accounts create eocalert-run --display-name="EOCAlert on Cloud Run" "$p"
 fi
-# It may read these two secrets, and nothing else.
+# It may read these two secrets, and nothing else. A brand-new account can take a
+# minute to be usable, so each permission is tried a few times.
 for secret in secret-key database-password; do
-  gcloud secrets add-iam-policy-binding "$secret" --member="serviceAccount:$runner" \
-    --role=roles/secretmanager.secretAccessor "$p" >/dev/null
+  for attempt in 1 2 3 4 5 6; do
+    if run gcloud secrets add-iam-policy-binding "$secret" \
+      --member="serviceAccount:$runner" --role=roles/secretmanager.secretAccessor \
+      --format=none "$p"; then
+      break
+    fi
+    if [ "$attempt" = 6 ]; then
+      echo "Couldn't give eocalert-run access to $secret. Run this script again in a minute." >&2
+      exit 1
+    fi
+    echo "Not ready yet: trying again in 10 seconds."
+    sleep 10
+  done
 done
-echo "It can read secret-key and database-password."
+done_step "It can read secret-key and database-password."
 
-printf '\nDone: %s is ready for its first deploy.\n' "$PROJECT"
+echo "Done: $PROJECT is ready for its first deploy."
+echo
+echo "Next: cloud/gcp/deploy.sh $environment"
