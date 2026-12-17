@@ -69,6 +69,7 @@ class CloudSettingsTests(SimpleTestCase):
             "SESSION_COOKIE_SECURE",
             "CSRF_COOKIE_SECURE",
             "SECURE_HSTS_SECONDS",
+            "SILENCED_SYSTEM_CHECKS",
         ]
         code = (
             # Django's own settings, so its defaults count too.
@@ -80,6 +81,7 @@ class CloudSettingsTests(SimpleTestCase):
             "DJANGO_SETTINGS_MODULE": "config.settings",
             "APP_ENV": app_env,
             "SECRET_KEY": "test-only",
+            "ALLOWED_HOSTS": "eocalert.example.ca",
             "TRUSTED_PROXY_COUNT": "1",
             "DATABASE_NAME": "test",
             "DATABASE_USER": "test",
@@ -113,6 +115,11 @@ class CloudSettingsTests(SimpleTestCase):
                 self.assertTrue(settings["SESSION_COOKIE_SECURE"])
                 self.assertTrue(settings["CSRF_COOKIE_SECURE"])
                 self.assertEqual(settings["SECURE_HSTS_SECONDS"], 365 * 24 * 60 * 60)
+                # Only the two deliberate ones: any other warning must be fixed.
+                self.assertEqual(
+                    settings["SILENCED_SYSTEM_CHECKS"],
+                    ["security.W005", "security.W021"],
+                )
 
     def test_a_computer_doesnt(self) -> None:
         settings = self.settings_for("dev")
@@ -123,3 +130,4 @@ class CloudSettingsTests(SimpleTestCase):
         self.assertFalse(settings["SESSION_COOKIE_SECURE"])
         self.assertFalse(settings["CSRF_COOKIE_SECURE"])
         self.assertEqual(settings["SECURE_HSTS_SECONDS"], 0)
+        self.assertEqual(settings["SILENCED_SYSTEM_CHECKS"], [])

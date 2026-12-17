@@ -47,6 +47,9 @@ if APP_ENV not in ("dev", "stg", "prd"):
 DEBUG = APP_ENV == "dev"
 SECRET_KEY = env("SECRET_KEY")
 ALLOWED_HOSTS = env_list("ALLOWED_HOSTS")
+if not DEBUG and not ALLOWED_HOSTS:
+    # Otherwise every page would answer 400, with nothing saying why.
+    raise ImproperlyConfigured("Set ALLOWED_HOSTS: the names this site answers to.")
 CSRF_TRUSTED_ORIGINS = env_list("CSRF_TRUSTED_ORIGINS")
 
 # How many proxies in front of EOCAlert add the visitor's address to

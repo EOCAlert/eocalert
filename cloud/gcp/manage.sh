@@ -12,61 +12,17 @@
 # createsuperuser's, are asked here as usual.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-export DOCKER_CLI_HINTS=false
-
-usage() {
+# shellcheck source=cloud/gcp/_common.sh
+. cloud/gcp/_common.sh
+if [ "$#" -lt 2 ]; then
   echo "Usage: cloud/gcp/manage.sh stg|prd <command> [arguments], such as:" >&2
   echo "  cloud/gcp/manage.sh prd createsuperuser" >&2
   exit 1
-}
-environment="${1:-}"
-case "$environment" in
-  stg | prd) ;;
-  *) usage ;;
-esac
+fi
+load_settings manage.sh "$1" PROJECT REGION DATABASE DATABASE_HOST DATABASE_USER \
+  LANGUAGE_CODE TIME_ZONE
 shift
-[ "$#" -gt 0 ] || usage
-settings="cloud/gcp/$environment.env"
-[ -f "$settings" ] || usage
-PROJECT=""
-REGION=""
-DATABASE_HOST=""
-DATABASE_USER=""
-LANGUAGE_CODE=""
-TIME_ZONE=""
-# shellcheck source=/dev/null
-. "$settings"
-for name in PROJECT REGION DATABASE_HOST DATABASE_USER LANGUAGE_CODE TIME_ZONE; do
-  if [ -z "${!name}" ]; then
-    echo "Set $name in $settings (see $environment.env.example)." >&2
-    exit 1
-  fi
-done
-# The same guard as setup.sh and deploy.sh.
-case "$PROJECT" in
-  *eocalert*-"$environment") ;;
-  *)
-    echo "$PROJECT doesn't look like EOCAlert's $environment project: its ID must" >&2
-    echo "contain \"eocalert\" and end in -$environment. Check $settings." >&2
-    exit 1
-    ;;
-esac
-
-p="--project=$PROJECT"
-r="--region=$REGION"
-if ! command -v gcloud >/dev/null; then
-  echo "Install gcloud first: see the book, Chapter 27." >&2
-  exit 1
-fi
-if ! command -v docker >/dev/null || ! docker info >/dev/null 2>&1; then
-  echo "Docker isn't running: start Docker Desktop, then run this again." >&2
-  exit 1
-fi
-account="$(gcloud config get account 2>/dev/null)"
-if [ -z "$account" ]; then
-  echo "Sign in first: gcloud auth login" >&2
-  exit 1
-fi
+check_tools docker
 
 # The image that's live now, by its fingerprint.
 if ! image="$(gcloud run services describe eocalert \
@@ -88,23 +44,31 @@ It runs on this computer, with the code that's live ($image),
 against the $environment database ($DATABASE_HOST).
 
 EOF
-read -r -p "Continue? (y/N) " answer
-if [ "$answer" != "y" ] && [ "$answer" != "Y" ]; then
-  echo "Stopped. Nothing was changed."
+confirm
+
+# The secrets, read into this script only: the same versions the live service
+# uses, which deploy.sh fixed when it started it.
+live_secrets="$(gcloud run services describe eocalert \
+  --flatten='spec.template.spec.containers[0].env[]' \
+  --format='csv[no-heading](spec.template.spec.containers[0].env.name,spec.template.spec.containers[0].env.valueFrom.secretKeyRef.key)' \
+  "$r" "$p")"
+live_version() { printf '%s\n' "$live_secrets" | awk -F, -v n="$1" '$1 == n { print $2 }'; }
+key_version="$(live_version SECRET_KEY)"
+password_version="$(live_version DATABASE_PASSWORD)"
+if [ -z "$key_version" ] || [ -z "$password_version" ]; then
+  echo "Couldn't find which secrets the live service uses: deploy it again first." >&2
   exit 1
 fi
-echo
-
-# The secrets, read into this script only.
-read_secret() {
-  gcloud secrets versions access latest --secret="$1" "$p"
-}
-if ! SECRET_KEY="$(read_secret secret-key)" ||
-  ! DATABASE_PASSWORD="$(read_secret database-password)"; then
+if ! SECRET_KEY="$(gcloud secrets versions access "$key_version" --secret=secret-key "$p")" ||
+  ! DATABASE_PASSWORD="$(gcloud secrets versions access "$password_version" \
+    --secret=database-password "$p")"; then
   echo "Couldn't read the secrets: run cloud/gcp/setup.sh $environment first." >&2
   exit 1
 fi
 export SECRET_KEY DATABASE_PASSWORD
+
+# Lets Docker download the live image, on a computer that has never deployed.
+gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet >/dev/null 2>&1 || true
 
 # A terminal for questions, but not when there's none.
 tty_flag=""
