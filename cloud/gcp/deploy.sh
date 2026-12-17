@@ -40,6 +40,28 @@ if [ "$DATABASE" != neon ]; then
   echo "DATABASE=$DATABASE in $settings isn't supported yet: only neon. Cloud SQL comes later." >&2
   exit 1
 fi
+case "$DATABASE_HOST" in
+  *-pooler*)
+    echo "DATABASE_HOST in $settings is Neon's pooled address: use the direct one, without -pooler." >&2
+    exit 1
+    ;;
+esac
+case "$HOST" in
+  */* | *:* | *' '*)
+    echo "HOST in $settings must be a name only, such as eocalert.yourmunicipality.ca," >&2
+    echo "without https:// or a slash." >&2
+    exit 1
+    ;;
+esac
+# The values go into a settings file for Cloud Run, where these would break it.
+for name in PROJECT REGION DATABASE_HOST DATABASE_USER LANGUAGE_CODE TIME_ZONE HOST; do
+  case "${!name}" in
+    *'"'* | *\\* | *"'"*)
+      echo "$name in $settings can't contain quotes or backslashes." >&2
+      exit 1
+      ;;
+  esac
+done
 # The same guard as setup.sh: the project must be named for EOCAlert and for
 # this environment, so a copied settings file can't send staging to production.
 case "$PROJECT" in
@@ -86,6 +108,15 @@ job=eocalert-migrate
 runner="eocalert-run@$PROJECT.iam.gserviceaccount.com"
 registry="$REGION-docker.pkg.dev"
 version="$(date -u +%Y%m%d-%H%M%S)-$(git rev-parse --short HEAD)"
+if [ -n "$(git status --porcelain)" ]; then
+  if [ "$environment" = prd ]; then
+    echo "This folder has changes that aren't committed. Commit them first: production" >&2
+    echo "only runs code that's in git, so every version can be found again." >&2
+    exit 1
+  fi
+  # The name says it isn't exactly that commit.
+  version="$version-dirty"
+fi
 image="$registry/$PROJECT/eocalert/eocalert:$version"
 if ! number="$(gcloud projects describe "$PROJECT" --format='value(projectNumber)')"; then
   echo "Couldn't read $PROJECT: check the project ID in $settings." >&2
@@ -138,7 +169,23 @@ DATABASE_HOST: "$DATABASE_HOST"
 LANGUAGE_CODE: "$LANGUAGE_CODE"
 TIME_ZONE: "$TIME_ZONE"
 EOF
-secrets="SECRET_KEY=secret-key:latest,DATABASE_PASSWORD=database-password:latest"
+
+# Each secret's newest version, by number. With "latest", Cloud Run would look it
+# up each time a copy starts, so after a change two copies could use different
+# keys. With the number, a change takes effect at the next deploy, for every copy.
+newest_version() {
+  local found
+  found="$(gcloud secrets versions list "$1" --filter=state:ENABLED --sort-by=~createTime \
+    --limit=1 --format='value(name.basename())' "$p")" || return 1
+  [ -n "$found" ] || return 1
+  echo "$found"
+}
+if ! key_version="$(newest_version secret-key)" ||
+  ! password_version="$(newest_version database-password)"; then
+  echo "Couldn't find the secrets in $PROJECT: run cloud/gcp/setup.sh $environment first." >&2
+  exit 1
+fi
+secrets="SECRET_KEY=secret-key:$key_version,DATABASE_PASSWORD=database-password:$password_version"
 
 step "Letting Docker upload to $registry"
 run gcloud auth configure-docker "$registry" --quiet
