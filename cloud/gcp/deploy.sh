@@ -111,7 +111,8 @@ job=eocalert-migrate
 runner="eocalert-run@$PROJECT.iam.gserviceaccount.com"
 registry="$REGION-docker.pkg.dev"
 version="$(date -u +%Y%m%d-%H%M%S)-$(git rev-parse --short HEAD)"
-if [ -n "$(git status --porcelain)" ]; then
+changes="$(git status --porcelain)"
+if [ -n "$changes" ]; then
   if [ "$environment" = prd ]; then
     echo "This folder has changes that aren't committed. Commit them first: production" >&2
     echo "only runs code that's in git, so every version can be found again." >&2
@@ -145,7 +146,7 @@ It will:
 If the migrations fail, it stops, and the running version isn't touched.
 
 EOF
-if [ -n "$(git status --porcelain)" ]; then
+if [ -n "$changes" ]; then
   echo "Note: this folder has changes that aren't committed. They'll be deployed too."
   echo
 fi
@@ -208,9 +209,29 @@ run gcloud run jobs deploy "$job" --image="$image" --service-account="$runner" \
   --env-vars-file="$settings_file" --set-secrets="$secrets" \
   --command=python --args=manage.py,migrate,--noinput \
   --tasks=1 --max-retries=0 --task-timeout=10m "$r" "$p"
-if ! run gcloud run jobs execute "$job" --wait "$r" "$p"; then
+printf '$ %s\n' "gcloud run jobs execute $job --wait $r $p"
+if ! execution="$(gcloud run jobs execute "$job" --wait --format='value(metadata.name)' "$r" "$p")"; then
+  echo
   echo "The migrations failed, so the new version wasn't started. Their log:" >&2
   echo "  gcloud logging read 'resource.type=cloud_run_job AND resource.labels.job_name=$job' --limit=50 $p" >&2
+  exit 1
+fi
+echo "Finished: ${execution:-the migrations}"
+echo
+# The job is shared, so a deploy started at the same moment could have switched it
+# to its own image. Check that this run used this version.
+used=""
+if [ -n "$execution" ]; then
+  used="$(gcloud run jobs executions describe "$execution" \
+    --format='value(spec.template.spec.containers[0].image)' "$r" "$p" 2>/dev/null || true)"
+fi
+if [ -z "$used" ]; then
+  echo "Couldn't check which image the migrations used: make sure no other deploy ran."
+  echo
+elif [ "$used" != "$image" ]; then
+  echo "The migrations ran another version's image ($used), probably because another" >&2
+  echo "deploy started at the same time. The new version wasn't started. Run this again" >&2
+  echo "once the other deploy has finished." >&2
   exit 1
 fi
 done_step "Migrated."
@@ -218,10 +239,16 @@ done_step "Migrated."
 step "Starting version $version"
 # Public, because EOCAlert does its own sign-in. Scales to zero when unused, and
 # never to more than 2 copies, which keeps costs in check.
-run gcloud run deploy "$service" --image="$image" --service-account="$runner" \
+if ! run gcloud run deploy "$service" --image="$image" --service-account="$runner" \
   --env-vars-file="$settings_file" --set-secrets="$secrets" \
   --no-invoker-iam-check --min-instances=0 --max-instances=2 \
-  --cpu=1 --memory=512Mi --cpu-boost "$r" "$p"
+  --cpu=1 --memory=512Mi --cpu-boost "$r" "$p"; then
+  echo "The migrations were applied, but version $version didn't start. The previous" >&2
+  echo "version is still serving, on the migrated database: fine as long as every" >&2
+  echo "migration still works with it (see the book, Chapter 32). Fix the problem shown" >&2
+  echo "above, then run this again." >&2
+  exit 1
+fi
 done_step "Running."
 
 echo "Done: version $version is live at https://${HOST:-$run_host}"
