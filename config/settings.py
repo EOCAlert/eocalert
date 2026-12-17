@@ -68,9 +68,9 @@ if not DEBUG:
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
     SECURE_HSTS_SECONDS = 365 * 24 * 60 * 60
-# Not for every address under the domain (W005), nor on browsers' built-in
-# https-only list (W021): the domain may hold other sites that EOCAlert doesn't run.
-SILENCED_SYSTEM_CHECKS = ["security.W005", "security.W021"]
+    # Not for every address under the domain (W005), nor on browsers' built-in
+    # https-only list (W021): the domain may hold other sites EOCAlert doesn't run.
+    SILENCED_SYSTEM_CHECKS = ["security.W005", "security.W021"]
 
 
 # --- Applications ------------------------------------------------------------

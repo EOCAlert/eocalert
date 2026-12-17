@@ -71,11 +71,13 @@ class CloudSettingsTests(SimpleTestCase):
             "SECURE_HSTS_SECONDS",
         ]
         code = (
-            "import json, config.settings as s; "
-            f"print(json.dumps({{n: getattr(s, n, None) for n in {names!r}}}))"
+            # Django's own settings, so its defaults count too.
+            "import json, django; django.setup(); from django.conf import settings as s; "
+            f"print(json.dumps({{n: getattr(s, n) for n in {names!r}}}))"
         )
         environment = {
             "PATH": os.environ.get("PATH", ""),
+            "DJANGO_SETTINGS_MODULE": "config.settings",
             "APP_ENV": app_env,
             "SECRET_KEY": "test-only",
             "TRUSTED_PROXY_COUNT": "1",
@@ -92,8 +94,10 @@ class CloudSettingsTests(SimpleTestCase):
             cwd=Path(__file__).resolve().parent.parent,
             capture_output=True,
             text=True,
-            check=True,
+            check=False,  # checked below, showing the reason
         )
+        # If the settings can't load, show why.
+        self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
 
     def test_the_cloud_uses_https_only(self) -> None:
@@ -113,5 +117,9 @@ class CloudSettingsTests(SimpleTestCase):
     def test_a_computer_doesnt(self) -> None:
         settings = self.settings_for("dev")
         self.assertTrue(settings["DEBUG"])
+        # Django's own defaults: http://localhost works, and cookies too.
         self.assertIsNone(settings["SECURE_PROXY_SSL_HEADER"])
         self.assertFalse(settings["SECURE_SSL_REDIRECT"])
+        self.assertFalse(settings["SESSION_COOKIE_SECURE"])
+        self.assertFalse(settings["CSRF_COOKIE_SECURE"])
+        self.assertEqual(settings["SECURE_HSTS_SECONDS"], 0)
