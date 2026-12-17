@@ -68,12 +68,10 @@ run() {
   return "$status"
 }
 
-for tool in gcloud docker; do
-  if ! command -v "$tool" >/dev/null; then
-    echo "Install $tool first: see the book, Chapter 27." >&2
-    exit 1
-  fi
-done
+if ! command -v gcloud >/dev/null; then
+  echo "Install gcloud first: see the book, Chapter 27." >&2
+  exit 1
+fi
 account="$(gcloud config get account 2>/dev/null)"
 if [ -z "$account" ]; then
   echo "Sign in first: gcloud auth login" >&2
@@ -84,7 +82,7 @@ cat <<EOF
 EOCAlert setup for $PROJECT, in $REGION, as $account
 
 It will:
-  1. turn on Cloud Run, Artifact Registry, Secret Manager and Cloud Build
+  1. turn on Cloud Run, Artifact Registry, Secret Manager, Cloud Build and IAM
   2. create image storage named eocalert, keeping only the 10 newest images
   3. create the secrets secret-key and database-password ($DATABASE)
   4. create the account eocalert-run, which can read only those two secrets
@@ -113,8 +111,9 @@ if [ "$billing" != "True" ]; then
 fi
 done_step "Billing is linked."
 
-step "Turning on Cloud Run, Artifact Registry, Secret Manager and Cloud Build"
-services="run.googleapis.com artifactregistry.googleapis.com secretmanager.googleapis.com cloudbuild.googleapis.com"
+step "Turning on Cloud Run, Artifact Registry, Secret Manager, Cloud Build and IAM"
+services="run.googleapis.com artifactregistry.googleapis.com secretmanager.googleapis.com"
+services="$services cloudbuild.googleapis.com iam.googleapis.com"
 printf '$ gcloud services enable %s %s\n' "$services" "$p"
 # Google answers with a long operation ID: shown only if something goes wrong.
 # shellcheck disable=SC2086
@@ -140,9 +139,9 @@ done_step "Keeps the 10 newest images."
 
 # none: no such secret. empty: the secret exists with no value at all, as an
 # interrupted run can leave it. disabled: it has values, but someone has turned
-# them all off. ready: it has a value in use. If Google can't be asked, this
-# fails, and the script stops: it never guesses, so it can't replace a secret
-# that's in use.
+# them all off or destroyed them. ready: it has a value in use. If Google can't
+# be asked, this fails, and the script stops: it never guesses, so it can't
+# replace a secret that's in use.
 secret_state() {
   local found all enabled
   found="$(gcloud secrets list --format='value(name.basename())' "$p")" || return 1
@@ -167,8 +166,9 @@ check_secret() {
     exit 1
   fi
   if [ "$state" = disabled ]; then
-    echo "Every version of $1 in $PROJECT is turned off, perhaps on purpose. This script" >&2
-    echo "won't replace it: turn a version back on, or add a new one, in Secret Manager." >&2
+    echo "Every version of $1 in $PROJECT is disabled or destroyed, perhaps on purpose." >&2
+    echo "This script won't replace it: in Secret Manager, enable a disabled version, or" >&2
+    echo "add a new one." >&2
     exit 1
   fi
 }
@@ -188,6 +188,10 @@ if [ "$state" = ready ]; then
   echo "Already there. To replace it, add a new version (everyone is signed out once)."
   echo
 else
+  if ! command -v docker >/dev/null; then
+    echo "Install Docker first: it makes the secret key with the eocalert image." >&2
+    exit 1
+  fi
   if ! docker info >/dev/null 2>&1; then
     echo "Docker isn't running: start Docker Desktop, then run this again." >&2
     exit 1
@@ -219,7 +223,8 @@ else
   # Neon, checked at the start.
   echo "In Neon: Connect, choose the $environment branch, the eocalert database and the"
   echo "neondb_owner role, then Show password, and copy only the password."
-  IFS= read -rs -p "Paste the password (it won't show), then press Return: " password
+  # Without IFS=, read drops spaces copied before or after it: Neon passwords have none.
+  read -rs -p "Paste the password (it won't show), then press Return: " password
   echo
   if [ -z "$password" ]; then
     echo "No password given. Nothing was stored." >&2
