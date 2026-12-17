@@ -202,6 +202,16 @@ echo
 # image in the cleanup policy.
 run docker buildx build --platform linux/amd64 --provenance=false --sbom=false \
   --tag "$image" --push .
+# From here on, the image is named by its fingerprint (sha256), which always means
+# exactly this build, as Google reports it back.
+if ! digest="$(gcloud artifacts docker images describe "$image" \
+  --format='value(image_summary.digest)' "$p")" || [ -z "$digest" ]; then
+  echo "Couldn't find the uploaded image $image." >&2
+  exit 1
+fi
+image="$registry/$PROJECT/eocalert/eocalert@$digest"
+echo "Its fingerprint: $digest"
+echo
 done_step "Uploaded."
 
 step "Running the migrations"
