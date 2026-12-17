@@ -8,6 +8,8 @@
     <title>{% block title %}{% endblock %} · EOCAlert</title>
     <link rel="icon" href="{% static 'app_icon.svg' %}" type="image/svg+xml">
     <link rel="stylesheet" href="{% static 'css/app.css' %}">
+    {# Opens the page again after an update. Error pages have no build_id, and don't need it. #}
+    {% if build_id %}<script defer src="{% static 'js/refresh.js' %}" data-build-id="{{ build_id }}" data-build-id-url="{% get_static_prefix %}build_id.txt"></script>{% endif %}
   </head>
   <body class="bg-slate-100 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100">
     <main class="mx-auto flex min-h-dvh w-full max-w-md flex-col pt-[max(2rem,env(safe-area-inset-top))] pr-[max(1.25rem,env(safe-area-inset-right))] pb-[max(1.5rem,env(safe-area-inset-bottom))] pl-[max(1.25rem,env(safe-area-inset-left))]">

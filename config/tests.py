@@ -1,6 +1,7 @@
-"""Tests for recognizing the phone apps."""
+"""Tests for recognizing the phone apps, and for the build ID."""
 
-from django.test import RequestFactory, SimpleTestCase
+from django.test import RequestFactory, SimpleTestCase, override_settings
+from django.urls import reverse
 
 from .native_app import NativeApp, get_native_app
 
@@ -29,3 +30,23 @@ class NativeAppTests(SimpleTestCase):
 
     def test_a_missing_user_agent_is_fine(self) -> None:
         self.assertIsNone(get_native_app(RequestFactory().get("/")))
+
+
+@override_settings(
+    STORAGES={
+        "staticfiles": {
+            "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"
+        }
+    }
+)
+class BuildIdTests(SimpleTestCase):
+    def test_pages_say_which_build_they_came_from(self) -> None:
+        with override_settings(BUILD_ID="abc123"):
+            response = self.client.get(reverse("account_login"))
+        self.assertContains(response, 'data-build-id="abc123"')
+        self.assertContains(response, 'data-build-id-url="/static/build_id.txt"')
+
+    def test_pages_dont_check_without_a_build(self) -> None:
+        with override_settings(BUILD_ID=""):
+            response = self.client.get(reverse("account_login"))
+        self.assertNotContains(response, "refresh.js")
