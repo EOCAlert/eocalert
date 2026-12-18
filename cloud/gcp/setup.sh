@@ -10,6 +10,11 @@
 # Done by hand first (the book, Chapter 27): the account with 2-Step
 # Verification, the billing account and budget alert, the project and its
 # billing link, and with Neon, the Neon project.
+
+# set: how bash runs this script.
+#   -e            stop at the first command that fails (not one an if tests)
+#   -u            treat an unset variable as a mistake, and stop
+#   -o pipefail   a pipeline fails if any command in it fails
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 # shellcheck source=cloud/gcp/_common.sh

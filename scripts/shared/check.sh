@@ -8,6 +8,11 @@
 #
 # ALSO RUN BY CI (.github/workflows/ci.yml): keep it working without .env and
 # without calling Docker. In CI, the workflow provides the settings and database.
+
+# set: how bash runs this script.
+#   -e            stop at the first command that fails (not one an if tests)
+#   -u            treat an unset variable as a mistake, and stop
+#   -o pipefail   a pipeline fails if any command in it fails
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
@@ -16,6 +21,8 @@ if [ -f .env ]; then export UV_ENV_FILE=.env; fi
 
 # ruff check: Python mistakes and style. ruff format --check: only report what
 # isn't formatted, without changing it. ".": this folder.
+# ( ... ): a subshell, so the setting inside it ends with it.
+#   set -x   show the command before running it
 (set -x; uv run ruff check .)
 (set -x; uv run ruff format --check .)
 # Mistakes in the shell scripts, found by shellcheck. -x: follow the files they load.

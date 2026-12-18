@@ -6,6 +6,11 @@
 # The data lives in the Docker volume eocalert-db, not in the container.
 # The name, user, password, and port come from .env. The first start creates the
 # user and password; to change them later, use reset.
+
+# set: how bash runs this script.
+#   -e            stop at the first command that fails (not one an if tests)
+#   -u            treat an unset variable as a mistake, and stop
+#   -o pipefail   a pipeline fails if any command in it fails
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export DOCKER_CLI_HINTS=false
@@ -51,6 +56,8 @@ start() {
   #   -p "127.0.0.1:$db_port:5432"         its port, reachable from this computer only
   #   -v eocalert-db:/var/lib/postgresql   keep the data in the volume eocalert-db
   #   "$image"                             the Postgres version
+  # ( ... ): a subshell, so the setting inside it ends with it.
+  #   set -x   show the command before running it
   (set -x; docker run --rm --name eocalert-db --network eocalert \
     -e POSTGRES_DB="$db_name" -e POSTGRES_USER="$db_user" -e POSTGRES_PASSWORD \
     -p "127.0.0.1:$db_port:5432" -v eocalert-db:/var/lib/postgresql "$image") &
