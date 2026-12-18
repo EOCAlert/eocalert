@@ -62,7 +62,7 @@ TIME_ZONE: "$TIME_ZONE"
 HSTS_SECONDS: "${HSTS_SECONDS:-3600}"
 EOF
 
-# Each secret's newest version by number, so every copy of the service uses the
+# Each secret's newest version, pinned, so every copy of the service uses the
 # same one: a new version takes effect at the next deploy.
 newest() {
   gcloud secrets versions list "$1" --filter=state:ENABLED --sort-by=~createTime \
