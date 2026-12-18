@@ -48,7 +48,7 @@ against the live $environment database ($database).
 EOF
 confirm
 
-gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet >/dev/null 2>&1 || true
+run gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
 # Read into this script only, and handed to docker run alone.
 secret_key="$(gcloud secrets versions access "$key_version" --secret=secret-key "$p")"
 database_password="$(gcloud secrets versions access "$password_version" --secret=database-password "$p")"

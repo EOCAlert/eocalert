@@ -31,7 +31,7 @@ load_settings() {
   # The values go into commands and Cloud Run's settings file, which these break.
   for name in PROJECT REGION DATABASE DATABASE_HOST DATABASE_USER LANGUAGE_CODE TIME_ZONE HOST HSTS_SECONDS; do
     case "${!name}" in
-      *'"'* | *\\* | *"'"* | *$'\n'*) fail "$name in $settings can't contain quotes or line breaks." ;;
+      *'"'* | *\\* | *"'"* | *$'\n'*) fail "$name in $settings can't contain quotes, backslashes or line breaks." ;;
     esac
   done
   # Named for EOCAlert and this environment, so a copied file can't reach the wrong one.
