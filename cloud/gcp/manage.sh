@@ -26,24 +26,35 @@ check_tools docker
 
 # The revision that's serving now, with its image (by fingerprint) and settings:
 # the same database, language and secret versions as the live site, whatever
-# this computer's settings file says. Not the service's newest configuration,
-# which after a failed deploy describes a version that never started.
-if ! revision="$(gcloud run services describe eocalert \
-  --format='value(status.latestReadyRevisionName)' "$r" "$p")" || [ -z "$revision" ]; then
+# this computer's settings file says. It's the revision that gets the traffic,
+# which after a rollback isn't the newest one.
+if ! traffic="$(gcloud run services describe eocalert --flatten='status.traffic[]' \
+  --format="value[separator='|'](status.traffic.revisionName,status.traffic.percent)" \
+  "$r" "$p")" || [ -z "$traffic" ]; then
   echo "EOCAlert isn't deployed in $PROJECT yet: run cloud/gcp/deploy.sh $environment first." >&2
   exit 1
 fi
-image="$(gcloud run revisions describe "$revision" \
-  --format='value(spec.containers[0].image)' "$r" "$p")"
+revision="$(awk -F'|' '$2 == 100 { print $1 }' <<<"$traffic")"
+if [ -z "$revision" ] || [ "$(wc -l <<<"$revision")" -ne 1 ]; then
+  echo "No single revision gets all the traffic, so it isn't clear which one is live:" >&2
+  echo "$traffic" >&2
+  exit 1
+fi
 env_field='spec.containers[0].env'
-live="$(gcloud run revisions describe "$revision" --flatten="${env_field}[]" \
-  --format="value[separator='|']($env_field.name,$env_field.value,$env_field.valueFrom.secretKeyRef.key)" \
-  "$r" "$p")"
+if ! live="$(gcloud run revisions describe "$revision" --flatten="${env_field}[]" \
+  --format="value[separator='|'](spec.containers[0].image,$env_field.name,$env_field.value,$env_field.valueFrom.secretKeyRef.key)" \
+  "$r" "$p")"; then
+  echo "Couldn't read revision $revision's settings. Try again; if it keeps failing:" >&2
+  echo "  gcloud run revisions describe $revision $r $p" >&2
+  exit 1
+fi
+image=""
 settings_args=()
 key_version=""
 password_version=""
 live_database=""
-while IFS='|' read -r name value version extra; do
+while IFS='|' read -r line_image name value version extra; do
+  image="$line_image"
   # A | inside a value would shift the parts: stop rather than misread it.
   if [ -n "$extra" ]; then
     echo "A live setting, $name, contains |, so it can't be read safely." >&2

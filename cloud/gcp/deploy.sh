@@ -24,6 +24,7 @@ runner="eocalert-run@$PROJECT.iam.gserviceaccount.com"
 registry="$REGION-docker.pkg.dev"
 version="$(date -u +%Y%m%d-%H%M%S)-$(git rev-parse --short HEAD)"
 changes="$(git status --porcelain)"
+commit="$(git rev-parse HEAD)"
 if [ "$environment" = prd ]; then
   # Production only runs reviewed code that anyone can find again: a commit on
   # main, on GitHub, with nothing left uncommitted. Try anything else on stg.
@@ -36,7 +37,7 @@ if [ "$environment" = prd ]; then
     echo "Couldn't reach GitHub to check that this commit is on main." >&2
     exit 1
   fi
-  if ! git merge-base --is-ancestor HEAD origin/main; then
+  if ! git merge-base --is-ancestor HEAD FETCH_HEAD; then
     echo "This commit isn't on main on GitHub. Production only runs merged code: merge the" >&2
     echo "pull request, switch to main and pull, then run this again. To try a branch," >&2
     echo "use: cloud/gcp/deploy.sh stg" >&2
@@ -117,6 +118,14 @@ secrets="SECRET_KEY=secret-key:$key_version,DATABASE_PASSWORD=database-password:
 step "Letting Docker upload to $registry"
 run gcloud auth configure-docker "$registry" --quiet
 done_step "Ready."
+
+# The folder must be what was checked above: not switched to another branch or
+# edited while the question waited.
+if [ "$(git rev-parse HEAD)" != "$commit" ] || [ "$(git status --porcelain)" != "$changes" ]; then
+  echo "This folder changed while waiting for the answer, so nothing was built." >&2
+  echo "Run this again." >&2
+  exit 1
+fi
 
 step "Building version $version for Google's servers, and uploading it"
 echo "On an Apple Mac this imitates Google's kind of processor, so it can take 5 to 15 minutes."
@@ -201,6 +210,9 @@ if ! run gcloud run deploy "$service" --image="$image" --service-account="$runne
   echo "above, then run this again." >&2
   exit 1
 fi
+# A new version normally gets all the traffic, but not if traffic was sent back to
+# an older one (a rollback): send it all to this one, the newest.
+run gcloud run services update-traffic "$service" --to-latest "$r" "$p"
 done_step "Running."
 
 echo "Done: version $version is live at https://${HOST:-$run_host}"
