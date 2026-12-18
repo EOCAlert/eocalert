@@ -3,7 +3,7 @@
 # Cloud, from this computer, with the live service's code and settings.
 #   cloud/gcp/manage.sh prd createsuperuser
 #   cloud/gcp/manage.sh stg showmigrations
-#   (echo y; cat fix.py) | cloud/gcp/manage.sh prd shell
+#   cloud/gcp/manage.sh prd shell -c "$(cat fix.py)"
 # Reads the project and region from cloud/gcp/<environment>.env, and the rest
 # from the live service. Needs gcloud, signed in, and Docker running.
 #
