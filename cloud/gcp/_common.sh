@@ -49,6 +49,7 @@ load_settings() {
       fail "HOST in $settings must be a name only, such as eocalert.yourmunicipality.ca."
       ;;
   esac
+  # Added to every gcloud command, so it never uses gcloud's default project.
   p="--project=$PROJECT"
   r="--region=$REGION"
 }

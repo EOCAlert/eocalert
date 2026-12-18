@@ -21,6 +21,13 @@ tty_flag=""
 if [ -t 0 ]; then tty_flag="-t"; fi
 
 . scripts/_db_flags.sh
-# $db_flags holds several flags: split on purpose.
+# docker run eocalert python manage.py: the command, in a throwaway container.
+#   --rm              delete the container afterwards
+#   -i                pass on what's typed or piped
+#   $tty_flag         -t when there's a terminal, for prompts
+#   --env-file .env   the settings
+#   $db_flags         the local database (scripts/_db_flags.sh), split on purpose
+#   -v "$PWD":/app    this folder over /app, so it uses your current code
+#   "$@"              the Django command, such as migrate
 # shellcheck disable=SC2086
 (set -x; docker run --rm -i $tty_flag --env-file .env $db_flags -v "$PWD":/app eocalert python manage.py "$@")

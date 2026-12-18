@@ -32,38 +32,71 @@ EOF
 confirm
 
 step "Checking the billing"
+# gcloud billing projects describe <project>: the project's billing link.
+#   --format='value(billingEnabled)'   print only True or False
 billing="$(gcloud billing projects describe "$PROJECT" --format='value(billingEnabled)')" ||
   fail "Couldn't read $PROJECT: check the project ID in $settings."
 [ "$billing" = True ] || fail "Link $PROJECT to a billing account in the console, then run this again."
 done_step "Linked."
 
 step "Turning on the services"
+# gcloud services enable: turn on the Google Cloud services EOCAlert uses.
+#   run.googleapis.com                Cloud Run, which runs EOCAlert
+#   artifactregistry.googleapis.com   Artifact Registry, which stores the images
+#   secretmanager.googleapis.com      Secret Manager, which keeps the secrets
+#   cloudbuild.googleapis.com         Cloud Build, Google's image builder
+#   iam.googleapis.com                IAM, the accounts and their permissions
+#   "$p"                              the project
 run gcloud services enable run.googleapis.com artifactregistry.googleapis.com \
   secretmanager.googleapis.com cloudbuild.googleapis.com iam.googleapis.com "$p"
 
 step "Image storage: eocalert, in $REGION"
+# gcloud artifacts repositories describe eocalert: fails if it doesn't exist yet.
+#   --location   the region it's in
+#   "$p"         the project
 if gcloud artifacts repositories describe eocalert --location="$REGION" "$p" >/dev/null 2>&1; then
   already
 else
+  # gcloud artifacts repositories create eocalert: storage for the images.
+  #   --repository-format=docker   it holds Docker images
+  #   --location                   the region, next to Cloud Run
+  #   "$p"                         the project
   run gcloud artifacts repositories create eocalert --repository-format=docker \
     --location="$REGION" "$p"
 fi
-# The 10 newest images, so going back still works, within the free storage.
+# gcloud artifacts repositories set-cleanup-policies eocalert: the rule for deleting
+# old images. The 10 newest stay, so going back still works, within the free storage.
+#   --location      the region it's in
+#   --policy        the rule, in cleanup-policy.json
+#   --no-dry-run    apply it (a dry run only reports what it would delete)
+#   --format=none   print nothing when it works
+#   "$p"            the project
 run gcloud artifacts repositories set-cleanup-policies eocalert --location="$REGION" \
   --policy=cloud/gcp/cleanup-policy.json --no-dry-run --format=none "$p"
 
-# Stores what's piped in as a new secret.
+# gcloud secrets create <name>: a new secret, with what's piped in as its value.
+#   --data-file=-                       read the value from the pipe, never the command line
+#   --replication-policy=user-managed   keep it only in the locations below
+#   --locations                         the region
+#   "$p"                                the project
 store_secret() {
   run gcloud secrets create "$1" --data-file=- --replication-policy=user-managed \
     --locations="$REGION" "$p"
 }
+# gcloud secrets describe <name>: fails if it doesn't exist yet.
+#   "$p"   the project
 has_secret() { gcloud secrets describe "$1" "$p" >/dev/null 2>&1; }
 
 step "Secret: secret-key, Django's signing key"
 if has_secret secret-key; then
   already
 else
+  # docker image inspect eocalert: fails if the image isn't built.
   docker image inspect eocalert >/dev/null 2>&1 || fail "Start Docker and build the image first: scripts/build.sh"
+  # docker run eocalert python: Django makes the key, in a throwaway container.
+  #   --rm             delete the container afterwards
+  #   --network=none   no network, so nothing can see the key
+  #   -c               run this Python code
   key="$(docker run --rm --network=none eocalert python -c \
     "from django.core.management.utils import get_random_secret_key as k; print(k(), end='')")"
   [ "${#key}" -ge 50 ] || fail "Couldn't make the secret key. Nothing was stored."
@@ -85,13 +118,22 @@ fi
 
 step "The account Cloud Run runs as: eocalert-run"
 runner="eocalert-run@$PROJECT.iam.gserviceaccount.com"
+# gcloud iam service-accounts describe <account>: fails if it doesn't exist yet.
+#   "$p"   the project
 if gcloud iam service-accounts describe "$runner" "$p" >/dev/null 2>&1; then
   already
 else
+  # gcloud iam service-accounts create eocalert-run: the account Cloud Run runs as.
+  #   "$p"   the project
   run gcloud iam service-accounts create eocalert-run "$p"
 fi
+# gcloud secrets add-iam-policy-binding <secret>: let one account use one secret.
 # It may read the two secrets, and nothing else. A new account can take a minute
 # to be usable, so this is tried a few times.
+#   --member        the account: eocalert-run
+#   --role          secretAccessor: read the value, and nothing else
+#   --format=none   print nothing when it works
+#   "$p"            the project
 for secret in secret-key database-password; do
   for attempt in 1 2 3 4 5 6; do
     run gcloud secrets add-iam-policy-binding "$secret" --member="serviceAccount:$runner" \

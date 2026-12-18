@@ -19,7 +19,11 @@ load_settings manage.sh "$1" PROJECT REGION DATABASE
 shift
 check_tools docker
 
-# The live service's image and settings, one per line: image|name|value|secret version.
+# gcloud run services describe eocalert: the live service's image and settings, one
+# per line: image|name|value|secret version.
+#   --flatten   one line per setting
+#   --format    which fields to print, separated by |
+#   "$r" "$p"   the region and project
 container='spec.template.spec.containers[0]'
 live="$(gcloud run services describe eocalert --flatten="$container.env[]" \
   --format="value[separator='|']($container.image,$container.env.name,$container.env.value,$container.env.valueFrom.secretKeyRef.key)" \
@@ -49,15 +53,27 @@ against the live $environment database ($database).
 EOF
 confirm
 
+# gcloud auth configure-docker <registry>: let Docker download with your gcloud sign-in.
+#   --quiet   don't ask to confirm
 run gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
-# Read into this script only, and handed to docker run alone.
+# gcloud secrets versions access <version>: print a secret's value. Read into this
+# script only, and handed to docker run alone.
+#   --secret   which secret
+#   "$p"       the project
 secret_key="$(gcloud secrets versions access "$key_version" --secret=secret-key "$p")"
 database_password="$(gcloud secrets versions access "$password_version" --secret=database-password "$p")"
 tty_flag=""
 [ ! -t 0 ] || tty_flag="-t"
 
 printf '$ docker run … %s python manage.py %s\n\n' "$image" "$*"
-# Google's servers are linux/amd64: a Mac imitates it, so it's slower, but exact.
+# docker run <image> python manage.py: the command, in a throwaway container.
+#   --rm                       delete the container afterwards
+#   -i                         pass on what's typed or piped
+#   $tty_flag                  -t when there's a terminal, for prompts such as createsuperuser
+#   --platform linux/amd64     Google's servers' kind: a Mac imitates it, so it's slower, but exact
+#   "${settings_args[@]}"      the live settings, each as -e NAME=value
+#   -e SECRET_KEY              the secrets, by name only, so they never show
+#   -e DATABASE_PASSWORD       (the same)
 # shellcheck disable=SC2086  # $tty_flag is empty or one flag
 SECRET_KEY="$secret_key" DATABASE_PASSWORD="$database_password" \
   docker run --rm -i $tty_flag --platform linux/amd64 "${settings_args[@]}" \
