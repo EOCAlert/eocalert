@@ -69,6 +69,9 @@ jobs:
             maintain this code.
             Don't suggest guards for rare cases; prefer a one-line note or a warning.
             Point out code that could be shorter or simpler, and code that's growing.
+            In shell scripts, each command's options are explained in a comment above
+            it, one line per option: understandability matters more than fewer lines,
+            so don't suggest removing these comments.
 
             Focus on:
               - Security: missing sign-in or role checks, secret leaks in code or

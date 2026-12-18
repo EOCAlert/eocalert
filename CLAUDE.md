@@ -6,3 +6,5 @@ Design and decisions live in the EOCAlert book; this repo's README covers setup.
   every folder (Docker matches a bare name only at the top level).
 - Keep code short and readable for municipal developers, so the book can describe it. Don't add
   guards for rare cases: a one-line note or a warning is enough. Say when a file is growing.
+- In shell scripts, put a short comment above each command that takes options, one line per option,
+  so developers new to the tool can follow it. Understandability matters more than fewer lines.
