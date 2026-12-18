@@ -76,16 +76,19 @@ fi
 # If traffic is pinned to a revision by name, usually after a rollback, this deploy
 # moves it all to the new version: say so before asking.
 pinned=""
+problem="$(mktemp)"
 if traffic="$(gcloud run services describe "$service" --flatten='status.traffic[]' \
   --format="value[separator='|'](status.traffic.revisionName,status.traffic.percent,status.traffic.latestRevision)" \
-  "$r" "$p" 2>&1)"; then
+  "$r" "$p" 2>"$problem")"; then
   pinned="$(awk -F'|' '$2 > 0 && $3 != "True" { print $1 " (" $2 "%)" }' <<<"$traffic")"
-elif ! grep -qiE "cannot find|not found" <<<"$traffic" && [ "$environment" = prd ]; then
+elif ! grep -q "Cannot find service \[$service\]" "$problem" && [ "$environment" = prd ]; then
   # Not a first deploy: the traffic couldn't be read, so a rollback could go unseen.
   echo "Couldn't read the live service's traffic, so nothing was changed:" >&2
-  echo "$traffic" >&2
+  cat "$problem" >&2
+  rm -f "$problem"
   exit 1
 fi
+rm -f "$problem"
 
 cat <<EOF
 EOCAlert deploy to $PROJECT, in $REGION, as $account
@@ -176,6 +179,14 @@ image="$registry/$PROJECT/eocalert/eocalert@$digest"
 echo "Its fingerprint: $digest"
 echo
 done_step "Uploaded."
+
+# The build read this folder for several minutes: if anything changed meanwhile,
+# the image may not match the commit it's named after. Stop before the database.
+if [ "$(git rev-parse HEAD)" != "$commit" ] || [ "$(git status --porcelain)" != "$changes" ]; then
+  echo "This folder changed during the build, so the image may not match version" >&2
+  echo "$version. Nothing else was changed. Run this again without editing meanwhile." >&2
+  exit 1
+fi
 
 step "Running the migrations"
 run gcloud run jobs deploy "$job" --image="$image" --service-account="$runner" \

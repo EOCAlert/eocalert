@@ -32,14 +32,21 @@ check_tools docker
 # the same database, language and secret versions as the live site, whatever
 # this computer's settings file says. It's the revision that gets the traffic,
 # which after a rollback isn't the newest one.
-if ! traffic="$(gcloud run services describe eocalert --flatten='status.traffic[]' \
-  --format="value[separator='|'](status.traffic.revisionName,status.traffic.percent)" \
-  "$r" "$p")" || [ -z "$traffic" ]; then
+# Prints each revision that gets traffic, with its share: "name|percent".
+read_traffic() {
+  gcloud run services describe eocalert --flatten='status.traffic[]' \
+    --format="value[separator='|'](status.traffic.revisionName,status.traffic.percent)" \
+    "$r" "$p"
+}
+# The revision that gets all the traffic, if one does. A revision can be listed
+# more than once, so its shares are added up.
+full_revision() { awk -F'|' '{ s[$1] += $2 } END { for (k in s) if (s[k] == 100) print k }'; }
+
+if ! traffic="$(read_traffic)" || [ -z "$traffic" ]; then
   echo "EOCAlert isn't deployed in $PROJECT yet: run cloud/gcp/deploy.sh $environment first." >&2
   exit 1
 fi
-# A revision can be listed more than once: add up its shares.
-revision="$(awk -F'|' '{ s[$1] += $2 } END { for (k in s) if (s[k] == 100) print k }' <<<"$traffic")"
+revision="$(full_revision <<<"$traffic")"
 if [ -z "$revision" ] || [ "$(wc -l <<<"$revision")" -ne 1 ]; then
   echo "No single revision gets all the traffic, so it isn't clear which one is live:" >&2
   echo "$traffic" >&2
@@ -97,9 +104,11 @@ confirm
 
 # A deploy may have finished while the question waited: the command must run on
 # the revision that's serving now, or the old code would meet a newer database.
-now="$(gcloud run services describe eocalert --flatten='status.traffic[]' \
-  --format="value[separator='|'](status.traffic.revisionName,status.traffic.percent)" \
-  "$r" "$p" | awk -F'|' '{ s[$1] += $2 } END { for (k in s) if (s[k] == 100) print k }')"
+if ! traffic="$(read_traffic)"; then
+  echo "Couldn't check the live version again, so nothing was run. Try again." >&2
+  exit 1
+fi
+now="$(full_revision <<<"$traffic")"
 if [ "$now" != "$revision" ]; then
   echo "The live version changed while waiting for the answer, so nothing was run." >&2
   echo "Run this again." >&2
