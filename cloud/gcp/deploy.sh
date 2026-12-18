@@ -24,12 +24,24 @@ runner="eocalert-run@$PROJECT.iam.gserviceaccount.com"
 registry="$REGION-docker.pkg.dev"
 version="$(date -u +%Y%m%d-%H%M%S)-$(git rev-parse --short HEAD)"
 changes="$(git status --porcelain)"
-if [ "$environment" = prd ] && [ -n "$changes" ]; then
-  # TODO: also require a commit that's on main on GitHub, once this script has been
-  # tried from its branch (see the book, Chapter 32).
-  echo "This folder has changes that aren't committed. Commit them first: production" >&2
-  echo "only runs code that's in git, so every version can be found again." >&2
-  exit 1
+if [ "$environment" = prd ]; then
+  # Production only runs reviewed code that anyone can find again: a commit on
+  # main, on GitHub, with nothing left uncommitted. Try anything else on stg.
+  if [ -n "$changes" ]; then
+    echo "This folder has changes that aren't committed. Production only runs code that's" >&2
+    echo "merged into main on GitHub: commit, open a pull request, and merge it first." >&2
+    exit 1
+  fi
+  if ! git fetch --quiet origin main; then
+    echo "Couldn't reach GitHub to check that this commit is on main." >&2
+    exit 1
+  fi
+  if ! git merge-base --is-ancestor HEAD origin/main; then
+    echo "This commit isn't on main on GitHub. Production only runs merged code: merge the" >&2
+    echo "pull request, switch to main and pull, then run this again. To try a branch," >&2
+    echo "use: cloud/gcp/deploy.sh stg" >&2
+    exit 1
+  fi
 fi
 if [ -n "$changes" ]; then
   # The name says it isn't exactly that commit.

@@ -24,16 +24,19 @@ load_settings manage.sh "$1" PROJECT REGION DATABASE
 shift
 check_tools docker
 
-# The image that's live now, by its fingerprint, and its settings: the same
-# database, language and secret versions as the live site, whatever this
-# computer's settings file says.
-if ! image="$(gcloud run services describe eocalert \
-  --format='value(spec.template.spec.containers[0].image)' "$r" "$p")" || [ -z "$image" ]; then
+# The revision that's serving now, with its image (by fingerprint) and settings:
+# the same database, language and secret versions as the live site, whatever
+# this computer's settings file says. Not the service's newest configuration,
+# which after a failed deploy describes a version that never started.
+if ! revision="$(gcloud run services describe eocalert \
+  --format='value(status.latestReadyRevisionName)' "$r" "$p")" || [ -z "$revision" ]; then
   echo "EOCAlert isn't deployed in $PROJECT yet: run cloud/gcp/deploy.sh $environment first." >&2
   exit 1
 fi
-env_field='spec.template.spec.containers[0].env'
-live="$(gcloud run services describe eocalert --flatten="${env_field}[]" \
+image="$(gcloud run revisions describe "$revision" \
+  --format='value(spec.containers[0].image)' "$r" "$p")"
+env_field='spec.containers[0].env'
+live="$(gcloud run revisions describe "$revision" --flatten="${env_field}[]" \
   --format="value[separator='|']($env_field.name,$env_field.value,$env_field.valueFrom.secretKeyRef.key)" \
   "$r" "$p")"
 settings_args=()
@@ -56,10 +59,11 @@ while IFS='|' read -r name value version extra; do
       ;;
   esac
 done <<<"$live"
-if [ -z "$key_version" ] || [ -z "$password_version" ] || [ -z "$live_database" ]; then
+if [ -z "$image" ] || [ -z "$key_version" ] || [ -z "$password_version" ] ||
+  [ -z "$live_database" ]; then
   echo "Couldn't read the live service's settings. It may not be deployed yet" >&2
   echo "(cloud/gcp/deploy.sh $environment), or gcloud's output has changed:" >&2
-  echo "  gcloud run services describe eocalert $r $p" >&2
+  echo "  gcloud run revisions describe $revision $r $p" >&2
   exit 1
 fi
 
@@ -68,23 +72,24 @@ EOCAlert command for $PROJECT, as $account:
 
   python manage.py $*
 
-It runs on this computer, with the code that's live ($image),
+It runs on this computer, with the code that's serving (revision $revision,
+$image),
 against the live $environment database ($live_database).
 
 EOF
 confirm
 
+# Lets Docker download the live image, on a computer that has never deployed.
+gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet >/dev/null 2>&1 || true
+
 # The secrets, read into this script only: the versions the live service uses.
-if ! SECRET_KEY="$(gcloud secrets versions access "$key_version" --secret=secret-key "$p")" ||
-  ! DATABASE_PASSWORD="$(gcloud secrets versions access "$password_version" \
+# Not exported: they're handed to docker run alone, below.
+if ! secret_key="$(gcloud secrets versions access "$key_version" --secret=secret-key "$p")" ||
+  ! database_password="$(gcloud secrets versions access "$password_version" \
     --secret=database-password "$p")"; then
   echo "Couldn't read the secrets: run cloud/gcp/setup.sh $environment first." >&2
   exit 1
 fi
-export SECRET_KEY DATABASE_PASSWORD
-
-# Lets Docker download the live image, on a computer that has never deployed.
-gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet >/dev/null 2>&1 || true
 
 # A terminal for questions, but not when there's none.
 tty_flag=""
@@ -95,6 +100,7 @@ if [ -t 0 ]; then tty_flag="-t"; fi
 # value; the secrets only by name, from this script's environment.
 printf '$ docker run … %s python manage.py %s\n\n' "$image" "$*"
 # shellcheck disable=SC2086  # $tty_flag is empty or one flag
-docker run --rm -i $tty_flag --platform linux/amd64 "${settings_args[@]}" \
+SECRET_KEY="$secret_key" DATABASE_PASSWORD="$database_password" \
+  docker run --rm -i $tty_flag --platform linux/amd64 "${settings_args[@]}" \
   -e SECRET_KEY -e DATABASE_PASSWORD \
   "$image" python manage.py "$@"
