@@ -9,7 +9,7 @@
 # Needs the local database: scripts/db.sh.
 
 # set: how bash runs this script.
-#   -e            stop at the first command that fails (not one an if tests)
+#   -e            stop at the first command that fails (not one tested by if, &&, ||, or !)
 #   -u            treat an unset variable as a mistake, and stop
 #   -o pipefail   a pipeline fails if any command in it fails
 set -euo pipefail
@@ -34,7 +34,7 @@ if [ -t 0 ]; then tty_flag="-t"; fi
 #   $db_flags         the local database (scripts/_db_flags.sh), split on purpose
 #   -v "$PWD":/app    this folder over /app, so it uses your current code
 #   "$@"              the Django command, such as migrate
-# shellcheck disable=SC2086
 # ( ... ): a subshell, so the setting inside it ends with it.
 #   set -x   show the command before running it
+# shellcheck disable=SC2086
 (set -x; docker run --rm -i $tty_flag --env-file .env $db_flags -v "$PWD":/app eocalert python manage.py "$@")

@@ -10,7 +10,7 @@
 # without calling Docker. In CI, the workflow provides the settings and database.
 
 # set: how bash runs this script.
-#   -e            stop at the first command that fails (not one an if tests)
+#   -e            stop at the first command that fails (not one tested by if, &&, ||, or !)
 #   -u            treat an unset variable as a mistake, and stop
 #   -o pipefail   a pipeline fails if any command in it fails
 set -euo pipefail

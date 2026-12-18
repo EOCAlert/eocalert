@@ -12,7 +12,7 @@
 # billing link, and with Neon, the Neon project.
 
 # set: how bash runs this script.
-#   -e            stop at the first command that fails (not one an if tests)
+#   -e            stop at the first command that fails (not one tested by if, &&, ||, or !)
 #   -u            treat an unset variable as a mistake, and stop
 #   -o pipefail   a pipeline fails if any command in it fails
 set -euo pipefail
