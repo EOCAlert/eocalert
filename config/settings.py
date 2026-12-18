@@ -31,7 +31,7 @@ def env_list(name: str) -> list[str]:
 def env_count(name: str, default: str = "") -> int:
     """Return an environment variable as a whole number, or stop with a clear message."""
     value = os.environ.get(name, "").strip() or default
-    if not value.isdecimal():
+    if not (value.isascii() and value.isdigit()):
         raise ImproperlyConfigured(
             f"{name} must be set to a whole number, 0 or more (got {value!r})."
         )
@@ -71,6 +71,7 @@ if not DEBUG:
     SECURE_SSL_REDIRECT = True
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
+    LANGUAGE_COOKIE_SECURE = True
     SECURE_HSTS_SECONDS = env_count("HSTS_SECONDS", default="3600")
     # Not for every address under the domain (W005), nor on browsers' built-in
     # https-only list (W021): the domain may hold other sites EOCAlert doesn't run.

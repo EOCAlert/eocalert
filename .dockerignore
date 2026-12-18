@@ -8,19 +8,19 @@
 **/__pycache__
 **/*.py[cod]
 **/*.egg-info
-.venv
-.pytest_cache
-.ruff_cache
-.coverage
-htmlcov
+**/.venv
+**/.pytest_cache
+**/.ruff_cache
+**/.coverage
+**/htmlcov
 
 # --- Secrets: settings come from the platform or --env-file, never the image ---
-.env
-.env.*
+**/.env
+**/.env.*
 
 # --- Django ---
-staticfiles
-media
+**/staticfiles
+**/media
 **/*.sqlite3
 
 # --- Cloud settings: each environment's own values ---
@@ -28,8 +28,8 @@ cloud/*/*.env
 
 # --- Editor & OS ---
 **/.DS_Store
-.idea
-.vscode
+**/.idea
+**/.vscode
 **/*.swp
 
 # --- Docker only: committed to git, but not needed in the image ---

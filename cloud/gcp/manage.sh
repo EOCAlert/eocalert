@@ -3,7 +3,8 @@
 # Cloud, from this computer, with the code that's live there.
 #   cloud/gcp/manage.sh prd createsuperuser
 #   cloud/gcp/manage.sh stg showmigrations
-# Reads cloud/gcp/<environment>.env. Needs gcloud, signed in, and Docker running.
+# Reads the project and region from cloud/gcp/<environment>.env, and everything
+# else from the live service. Needs gcloud, signed in, and Docker running.
 #
 # It runs the image Cloud Run is serving right now, never this folder's code, so a
 # change that isn't deployed yet can't touch the cloud's database. The two secrets
@@ -19,19 +20,41 @@ if [ "$#" -lt 2 ]; then
   echo "  cloud/gcp/manage.sh prd createsuperuser" >&2
   exit 1
 fi
-load_settings manage.sh "$1" PROJECT REGION DATABASE DATABASE_HOST DATABASE_USER \
-  LANGUAGE_CODE TIME_ZONE
+load_settings manage.sh "$1" PROJECT REGION DATABASE
 shift
 check_tools docker
 
-# The image that's live now, by its fingerprint.
+# The image that's live now, by its fingerprint, and its settings: the same
+# database, language and secret versions as the live site, whatever this
+# computer's settings file says.
 if ! image="$(gcloud run services describe eocalert \
   --format='value(spec.template.spec.containers[0].image)' "$r" "$p")" || [ -z "$image" ]; then
   echo "EOCAlert isn't deployed in $PROJECT yet: run cloud/gcp/deploy.sh $environment first." >&2
   exit 1
 fi
-if ! number="$(gcloud projects describe "$PROJECT" --format='value(projectNumber)')"; then
-  echo "Couldn't read $PROJECT: check the project ID in $settings." >&2
+env_field='spec.template.spec.containers[0].env'
+live="$(gcloud run services describe eocalert --flatten="${env_field}[]" \
+  --format="value[separator='|']($env_field.name,$env_field.value,$env_field.valueFrom.secretKeyRef.key)" \
+  "$r" "$p")"
+settings_args=()
+key_version=""
+password_version=""
+live_database=""
+while IFS='|' read -r name value version; do
+  case "$name" in
+    SECRET_KEY) key_version="$version" ;;
+    DATABASE_PASSWORD) password_version="$version" ;;
+    "") ;;
+    *)
+      settings_args+=(-e "$name=$value")
+      if [ "$name" = DATABASE_HOST ]; then live_database="$value"; fi
+      ;;
+  esac
+done <<<"$live"
+if [ -z "$key_version" ] || [ -z "$password_version" ] || [ -z "$live_database" ]; then
+  echo "Couldn't read the live service's settings. It may not be deployed yet" >&2
+  echo "(cloud/gcp/deploy.sh $environment), or gcloud's output has changed:" >&2
+  echo "  gcloud run services describe eocalert $r $p" >&2
   exit 1
 fi
 
@@ -41,26 +64,12 @@ EOCAlert command for $PROJECT, as $account:
   python manage.py $*
 
 It runs on this computer, with the code that's live ($image),
-against the $environment database ($DATABASE_HOST).
+against the live $environment database ($live_database).
 
 EOF
 confirm
 
-# The secrets, read into this script only: the same versions the live service
-# uses, which deploy.sh fixed when it started it.
-live_secrets="$(gcloud run services describe eocalert \
-  --flatten='spec.template.spec.containers[0].env[]' \
-  --format='csv[no-heading](spec.template.spec.containers[0].env.name,spec.template.spec.containers[0].env.valueFrom.secretKeyRef.key)' \
-  "$r" "$p")"
-live_version() { printf '%s\n' "$live_secrets" | awk -F, -v n="$1" '$1 == n { print $2 }'; }
-key_version="$(live_version SECRET_KEY)"
-password_version="$(live_version DATABASE_PASSWORD)"
-if [ -z "$key_version" ] || [ -z "$password_version" ]; then
-  echo "Couldn't read which secret versions the live service uses. It may not be" >&2
-  echo "deployed yet (cloud/gcp/deploy.sh $environment), or gcloud's output has changed:" >&2
-  echo "  gcloud run services describe eocalert $r $p" >&2
-  exit 1
-fi
+# The secrets, read into this script only: the versions the live service uses.
 if ! SECRET_KEY="$(gcloud secrets versions access "$key_version" --secret=secret-key "$p")" ||
   ! DATABASE_PASSWORD="$(gcloud secrets versions access "$password_version" \
     --secret=database-password "$p")"; then
@@ -77,17 +86,10 @@ tty_flag=""
 if [ -t 0 ]; then tty_flag="-t"; fi
 
 # Google's servers use linux/amd64, so on an Apple Mac Docker imitates it, which
-# is slower but runs exactly the live image. Everything else is passed by value;
-# the secrets only by name, from this script's environment.
+# is slower but runs exactly the live image. The live settings are passed by
+# value; the secrets only by name, from this script's environment.
 printf '$ docker run … %s python manage.py %s\n\n' "$image" "$*"
-docker run --rm -i $tty_flag --platform linux/amd64 \
-  -e APP_ENV="$environment" \
-  -e ALLOWED_HOSTS="eocalert-$number.$REGION.run.app" \
-  -e TRUSTED_PROXY_COUNT=1 \
-  -e DATABASE_NAME=eocalert \
-  -e DATABASE_USER="$DATABASE_USER" \
-  -e DATABASE_HOST="$DATABASE_HOST" \
-  -e LANGUAGE_CODE="$LANGUAGE_CODE" \
-  -e TIME_ZONE="$TIME_ZONE" \
+# shellcheck disable=SC2086  # $tty_flag is empty or one flag
+docker run --rm -i $tty_flag --platform linux/amd64 "${settings_args[@]}" \
   -e SECRET_KEY -e DATABASE_PASSWORD \
   "$image" python manage.py "$@"
