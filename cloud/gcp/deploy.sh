@@ -8,6 +8,11 @@
 #
 # Never run two deploys to the same environment at once: they share one
 # migration job, and the older code could end up on the newer database.
+
+# set: how bash runs this script.
+#   -e            stop at the first command that fails (not one tested by if, &&, ||, or !)
+#   -u            treat an unset variable as a mistake, and stop
+#   -o pipefail   a pipeline fails if any command in it fails
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 # shellcheck source=cloud/gcp/_common.sh

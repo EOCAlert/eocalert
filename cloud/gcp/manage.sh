@@ -10,6 +10,11 @@
 # The secrets are passed to Docker by name only, so they never appear on screen.
 # It uses the newest deployed version: after a rollback, deploy again first.
 # Don't run it during a deploy: the code and the database could briefly differ.
+
+# set: how bash runs this script.
+#   -e            stop at the first command that fails (not one tested by if, &&, ||, or !)
+#   -u            treat an unset variable as a mistake, and stop
+#   -o pipefail   a pipeline fails if any command in it fails
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 # shellcheck source=cloud/gcp/_common.sh

@@ -5,12 +5,19 @@
 #   - uv:                the Dockerfile's pinned uv vs this machine's uv and the newest release
 #   - GitHub Actions:    pinned versions, once .github/workflows/ exists
 # Runs on the host (no container needed).
+
+# set: how bash runs this script.
+#   -e            stop at the first command that fails (not one tested by if, &&, ||, or !)
+#   -u            treat an unset variable as a mistake, and stop
+#   -o pipefail   a pipeline fails if any command in it fails
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 # --- Python packages ---------------------------------------------------------
 echo "=== Python packages (\"latest:\" marks an update) ==="
 # uv tree: the packages. --outdated: mark newer versions. --depth 1: direct ones only.
+# ( ... ): a subshell, so the setting inside it ends with it.
+#   set -x   show the command before running it
 (set -x; uv tree --outdated --depth 1)
 echo ""
 
