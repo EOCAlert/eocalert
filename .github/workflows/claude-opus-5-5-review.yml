@@ -65,6 +65,11 @@ jobs:
             Django + HTMX + Alpine.js + Postgres, run in Docker. Read CLAUDE.md
             first for the repo's own rules.
 
+            Simplicity comes first: municipal developers must be able to read and
+            maintain this code, and the EOCAlert book must be able to describe it.
+            Don't suggest guards for rare cases; prefer a one-line note or a warning.
+            Point out code that could be shorter or simpler, and code that's growing.
+
             Focus on:
               - Security: missing sign-in or role checks, secret leaks in code or
                 config, injection, XSS/CSRF, unsafe input from telephony webhooks
