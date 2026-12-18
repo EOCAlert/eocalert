@@ -34,7 +34,8 @@ if ! traffic="$(gcloud run services describe eocalert --flatten='status.traffic[
   echo "EOCAlert isn't deployed in $PROJECT yet: run cloud/gcp/deploy.sh $environment first." >&2
   exit 1
 fi
-revision="$(awk -F'|' '$2 == 100 { print $1 }' <<<"$traffic")"
+# A revision can be listed more than once: add up its shares.
+revision="$(awk -F'|' '{ s[$1] += $2 } END { for (k in s) if (s[k] == 100) print k }' <<<"$traffic")"
 if [ -z "$revision" ] || [ "$(wc -l <<<"$revision")" -ne 1 ]; then
   echo "No single revision gets all the traffic, so it isn't clear which one is live:" >&2
   echo "$traffic" >&2
@@ -89,6 +90,17 @@ against the live $environment database ($live_database).
 
 EOF
 confirm
+
+# A deploy may have finished while the question waited: the command must run on
+# the revision that's serving now, or the old code would meet a newer database.
+now="$(gcloud run services describe eocalert --flatten='status.traffic[]' \
+  --format="value[separator='|'](status.traffic.revisionName,status.traffic.percent)" \
+  "$r" "$p" | awk -F'|' '{ s[$1] += $2 } END { for (k in s) if (s[k] == 100) print k }')"
+if [ "$now" != "$revision" ]; then
+  echo "The live version changed while waiting for the answer, so nothing was run." >&2
+  echo "Run this again." >&2
+  exit 1
+fi
 
 # Lets Docker download the live image, on a computer that has never deployed.
 gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet >/dev/null 2>&1 || true

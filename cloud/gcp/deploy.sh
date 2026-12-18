@@ -33,6 +33,14 @@ if [ "$environment" = prd ]; then
     echo "merged into main on GitHub: commit, open a pull request, and merge it first." >&2
     exit 1
   fi
+  # main on EOCAlert's own repository, not a fork or another copy.
+  case "$(git remote get-url origin)" in
+    *[:/]EOCAlert/eocalert | *[:/]EOCAlert/eocalert.git) ;;
+    *)
+      echo "origin isn't EOCAlert/eocalert on GitHub, so this commit can't be checked." >&2
+      exit 1
+      ;;
+  esac
   if ! git fetch --quiet origin main; then
     echo "Couldn't reach GitHub to check that this commit is on main." >&2
     exit 1
@@ -62,6 +70,12 @@ if [ -n "$HOST" ]; then
   origins="$origins,https://$HOST"
 fi
 
+# After a rollback, traffic is pinned to an older revision, and this deploy moves
+# it all to the new version: say so before asking.
+pinned="$(gcloud run services describe "$service" --flatten='status.traffic[]' \
+  --format="value[separator='|'](status.traffic.revisionName,status.traffic.percent,status.traffic.latestRevision)" \
+  "$r" "$p" 2>/dev/null | awk -F'|' '$2 > 0 && $3 != "True" { print $1 " (" $2 "%)" }' || true)"
+
 cat <<EOF
 EOCAlert deploy to $PROJECT, in $REGION, as $account
 
@@ -74,6 +88,12 @@ If the migrations fail, it stops before starting the new version. The running
 version keeps serving, though migrations that finished stay applied.
 
 EOF
+if [ -n "$pinned" ]; then
+  echo "Note: traffic was sent back to an older version (a rollback):"
+  printf '  %s\n' "$pinned"
+  echo "This deploy moves all of it to the new version."
+  echo
+fi
 if [ -n "$changes" ]; then
   echo "Note: this folder has changes that aren't committed. They'll be deployed too."
   echo
@@ -212,7 +232,12 @@ if ! run gcloud run deploy "$service" --image="$image" --service-account="$runne
 fi
 # A new version normally gets all the traffic, but not if traffic was sent back to
 # an older one (a rollback): send it all to this one, the newest.
-run gcloud run services update-traffic "$service" --to-latest "$r" "$p"
+if ! run gcloud run services update-traffic "$service" --to-latest "$r" "$p"; then
+  echo "Version $version started, and the migrations were applied, but traffic is still" >&2
+  echo "on an older version. Send it to the new one with:" >&2
+  echo "  gcloud run services update-traffic $service --to-latest $r $p" >&2
+  exit 1
+fi
 done_step "Running."
 
 echo "Done: version $version is live at https://${HOST:-$run_host}"
