@@ -1,4 +1,12 @@
-"""Tests for recognizing the phone apps, and for the build ID."""
+"""Tests for recognizing the phone apps, the build ID, and the cloud settings."""
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from typing import ClassVar
 
 from django.test import RequestFactory, SimpleTestCase, override_settings
 from django.urls import reverse
@@ -50,3 +58,190 @@ class BuildIdTests(SimpleTestCase):
         with override_settings(BUILD_ID=""):
             response = self.client.get(reverse("account_login"))
         self.assertNotContains(response, "refresh.js")
+
+
+class CloudSettingsTests(SimpleTestCase):
+    """The settings for stg and prd, which the other tests (in dev) never load."""
+
+    def settings_for(
+        self,
+        app_env: str,
+        without: str = "",
+        fails: bool = False,
+        extra: dict[str, str] | None = None,
+    ) -> dict[str, object]:
+        names = [
+            "DEBUG",
+            "SECURE_PROXY_SSL_HEADER",
+            "SECURE_SSL_REDIRECT",
+            "SESSION_COOKIE_SECURE",
+            "CSRF_COOKIE_SECURE",
+            "LANGUAGE_COOKIE_SECURE",
+            "SECURE_HSTS_SECONDS",
+            "SILENCED_SYSTEM_CHECKS",
+        ]
+        code = (
+            # Django's own settings, so its defaults count too.
+            "import json, django; django.setup(); from django.conf import settings as s; "
+            f"print(json.dumps({{n: getattr(s, n) for n in {names!r}}}))"
+        )
+        environment = {
+            "PATH": os.environ.get("PATH", ""),
+            "DJANGO_SETTINGS_MODULE": "config.settings",
+            "APP_ENV": app_env,
+            "SECRET_KEY": "test-only",
+            "ALLOWED_HOSTS": "eocalert.example.ca",
+            "TRUSTED_PROXY_COUNT": "1",
+            "DATABASE_NAME": "test",
+            "DATABASE_USER": "test",
+            "DATABASE_PASSWORD": "test",
+            "DATABASE_HOST": "test",
+            "LANGUAGE_CODE": "en-ca",
+            "TIME_ZONE": "America/Toronto",
+        }
+        environment.pop(without, None)
+        environment.update(extra or {})
+        result = subprocess.run(
+            [sys.executable, "-c", code],
+            env=environment,
+            cwd=Path(__file__).resolve().parent.parent,
+            capture_output=True,
+            text=True,
+            check=False,  # checked below, showing the reason
+        )
+        if fails:
+            self.assertNotEqual(result.returncode, 0)
+            return {"error": result.stderr}
+        # If the settings can't load, show why.
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout)
+
+    def test_the_cloud_uses_https_only(self) -> None:
+        for app_env in ("stg", "prd"):
+            with self.subTest(app_env=app_env):
+                settings = self.settings_for(app_env)
+                self.assertFalse(settings["DEBUG"])
+                self.assertEqual(
+                    settings["SECURE_PROXY_SSL_HEADER"],
+                    ["HTTP_X_FORWARDED_PROTO", "https"],
+                )
+                self.assertTrue(settings["SECURE_SSL_REDIRECT"])
+                self.assertTrue(settings["SESSION_COOKIE_SECURE"])
+                self.assertTrue(settings["CSRF_COOKIE_SECURE"])
+                self.assertTrue(settings["LANGUAGE_COOKIE_SECURE"])
+                # An hour until HSTS_SECONDS raises it.
+                self.assertEqual(settings["SECURE_HSTS_SECONDS"], 3600)
+                # Only the two deliberate ones: any other warning must be fixed.
+                self.assertEqual(
+                    settings["SILENCED_SYSTEM_CHECKS"],
+                    ["security.W005", "security.W021"],
+                )
+
+    def test_a_computer_doesnt(self) -> None:
+        settings = self.settings_for("dev")
+        self.assertTrue(settings["DEBUG"])
+        # Django's own defaults: http://localhost works, and cookies too.
+        self.assertIsNone(settings["SECURE_PROXY_SSL_HEADER"])
+        self.assertFalse(settings["SECURE_SSL_REDIRECT"])
+        self.assertFalse(settings["SESSION_COOKIE_SECURE"])
+        self.assertFalse(settings["CSRF_COOKIE_SECURE"])
+        self.assertFalse(settings["LANGUAGE_COOKIE_SECURE"])
+        self.assertEqual(settings["SECURE_HSTS_SECONDS"], 0)
+        self.assertEqual(settings["SILENCED_SYSTEM_CHECKS"], [])
+
+    def test_the_cloud_needs_allowed_hosts(self) -> None:
+        for app_env in ("stg", "prd"):
+            with self.subTest(app_env=app_env):
+                result = self.settings_for(app_env, without="ALLOWED_HOSTS", fails=True)
+                self.assertIn("Set ALLOWED_HOSTS", str(result["error"]))
+        # A computer doesn't: localhost works without it.
+        self.assertTrue(self.settings_for("dev", without="ALLOWED_HOSTS")["DEBUG"])
+
+    def test_hsts_can_be_raised_to_a_year(self) -> None:
+        settings = self.settings_for("prd", extra={"HSTS_SECONDS": "31536000"})
+        self.assertEqual(settings["SECURE_HSTS_SECONDS"], 31536000)
+        for value in ("1h", "-1", "one", "\u0663\u0666\u0660\u0660"):
+            with self.subTest(value=value):
+                result = self.settings_for(
+                    "prd", fails=True, extra={"HSTS_SECONDS": value}
+                )
+                self.assertIn("HSTS_SECONDS", str(result["error"]))
+
+
+class CloudScriptSettingsTests(SimpleTestCase):
+    """The checks cloud/gcp/_common.sh makes on a settings file, before anything changes."""
+
+    common = Path(__file__).resolve().parent.parent / "cloud" / "gcp" / "_common.sh"
+    valid: ClassVar[dict[str, str]] = {
+        "PROJECT": "town-eocalert-prd",
+        "REGION": "us-east4",
+        "DATABASE": "neon",
+        "DATABASE_HOST": "ep-example-1.us-east-1.aws.neon.tech",
+        "HOST": "eocalert.town.ca",
+        "HSTS_SECONDS": "3600",
+    }
+
+    def load(
+        self, environment: str, **changes: str
+    ) -> subprocess.CompletedProcess[str]:
+        """Loads a settings file with these changes, as the scripts do."""
+        values = self.valid | changes
+        with tempfile.TemporaryDirectory() as folder:
+            settings = Path(folder) / "cloud" / "gcp" / f"{environment}.env"
+            settings.parent.mkdir(parents=True)
+            settings.write_text("".join(f"{k}={v}\n" for k, v in values.items()))
+            return subprocess.run(
+                [
+                    "bash",
+                    "-c",
+                    f'. "{self.common}"; load_settings test.sh {environment}',
+                ],
+                cwd=folder,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+
+    def test_good_settings_load(self) -> None:
+        result = self.load("prd")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_bad_settings_stop_before_anything_changes(self) -> None:
+        for environment, changes, message in [
+            # A copied file that still names the other environment's project.
+            ("stg", {}, "end in -stg"),
+            ("prd", {"PROJECT": "town-prd"}, 'contain "eocalert"'),
+            (
+                "prd",
+                {"DATABASE_HOST": "ep-example-1-pooler.us-east-1.aws.neon.tech"},
+                "-pooler",
+            ),
+            ("prd", {"DATABASE": "cloudsql"}, "only neon"),
+            # Anything that could let other addresses in.
+            ("prd", {"HOST": "*"}, "HOST"),
+            ("prd", {"HOST": "a.ca,b.ca"}, "HOST"),
+            ("prd", {"HOST": ".town.ca"}, "HOST"),
+            ("prd", {"HOST": "https://town.ca"}, "HOST"),
+            ("prd", {"HSTS_SECONDS": "1h"}, "HSTS_SECONDS"),
+            # A quote that stays in the value (the shell keeps an escaped one).
+            ("prd", {"TIME_ZONE": 'America/To\\"ronto'}, "quotes"),
+        ]:
+            with self.subTest(environment=environment, changes=changes):
+                result = self.load(environment, **changes)
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn(message, result.stderr)
+
+    def test_windows_line_endings_are_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            settings = Path(folder) / "cloud" / "gcp" / "prd.env"
+            settings.parent.mkdir(parents=True)
+            settings.write_text("".join(f"{k}={v}\r\n" for k, v in self.valid.items()))
+            result = subprocess.run(
+                ["bash", "-c", f'. "{self.common}"; load_settings test.sh prd'],
+                cwd=folder,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Windows line endings", result.stderr)

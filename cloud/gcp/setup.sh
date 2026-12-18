@@ -14,69 +14,10 @@
 # and linking the project to billing. With Neon, also the Neon project.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-export DOCKER_CLI_HINTS=false
-
-usage() {
-  echo "Usage: cloud/gcp/setup.sh stg|prd, with cloud/gcp/<environment>.env filled in." >&2
-  exit 1
-}
-environment="${1:-}"
-case "$environment" in
-  stg | prd) ;;
-  *) usage ;;
-esac
-settings="cloud/gcp/$environment.env"
-[ -f "$settings" ] || usage
-PROJECT=""
-REGION=""
-DATABASE=""
-# shellcheck source=/dev/null
-. "$settings"
-if [ -z "$PROJECT" ] || [ -z "$REGION" ] || [ -z "$DATABASE" ]; then
-  echo "Set PROJECT, REGION and DATABASE in $settings." >&2
-  exit 1
-fi
-if [ "$DATABASE" != neon ]; then
-  echo "DATABASE=$DATABASE in $settings isn't supported yet: only neon. Cloud SQL comes later." >&2
-  exit 1
-fi
-# A guard against a wrong or copied project ID, such as stg.env still naming
-# production: it must be named for EOCAlert and for this environment.
-case "$PROJECT" in
-  *eocalert*-"$environment") ;;
-  *)
-    echo "$PROJECT doesn't look like EOCAlert's $environment project: its ID must" >&2
-    echo "contain \"eocalert\" and end in -$environment. Check $settings." >&2
-    exit 1
-    ;;
-esac
-
-# Every command names its project and region: never gcloud's default project.
-p="--project=$PROJECT"
-# A heading before each part, and a blank line after it, so the output is easy to follow.
-step() { printf '== %s\n' "$*"; }
-done_step() { printf '%s\n\n' "$*"; }
-# For a part that exists already: the same blank line as after a command.
-already() { printf 'Already there.\n\n'; }
-# Shows a command, runs it, then leaves a blank line. Secrets never appear in a
-# command line.
-run() {
-  printf '$ %s\n' "$*"
-  local status=0
-  "$@" || status=$?
-  echo
-  return "$status"
-}
-
-if ! command -v gcloud >/dev/null; then
-  echo "Install gcloud first: see the book, Chapter 27." >&2
-  exit 1
-fi
-account="$(gcloud config get account 2>/dev/null)"
-if [ -z "$account" ]; then
-  echo "Sign in first: gcloud auth login" >&2
-  exit 1
-fi
+# shellcheck source=cloud/gcp/_common.sh
+. cloud/gcp/_common.sh
+load_settings setup.sh "${1:-}" PROJECT REGION DATABASE
+check_tools
 
 cat <<EOF
 EOCAlert setup for $PROJECT, in $REGION, as $account
@@ -91,12 +32,7 @@ It skips what already exists. The only thing it deletes is images older than
 the 10 newest, which Google removes by itself from then on.
 
 EOF
-read -r -p "Continue? (y/N) " answer
-if [ "$answer" != "y" ] && [ "$answer" != "Y" ]; then
-  echo "Stopped. Nothing was changed."
-  exit 1
-fi
-echo
+confirm
 
 step "Checking the billing for $PROJECT"
 if ! billing="$(gcloud billing projects describe "$PROJECT" --format='value(billingEnabled)')"; then
@@ -145,7 +81,7 @@ done_step "Keeps the 10 newest images."
 secret_state() {
   local found all enabled
   found="$(gcloud secrets list --format='value(name.basename())' "$p")" || return 1
-  if ! printf '%s\n' "$found" | grep -qx "$1"; then
+  if ! grep -qx "$1" <<<"$found"; then
     echo none
     return
   fi

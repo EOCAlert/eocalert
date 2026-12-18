@@ -21,4 +21,6 @@ tty_flag=""
 if [ -t 0 ]; then tty_flag="-t"; fi
 
 . scripts/_db_flags.sh
+# $db_flags holds several flags: split on purpose.
+# shellcheck disable=SC2086
 (set -x; docker run --rm -i $tty_flag --env-file .env $db_flags -v "$PWD":/app eocalert python manage.py "$@")

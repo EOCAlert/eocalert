@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Run every check: lint, format, types, Django's own checks, and the tests.
+# Run every check: lint, format, the shell scripts, types, Django's own checks,
+# and the tests.
 #   scripts/shared/check.sh
 # Runs on your computer with uv, using .env for settings. The tests need the
 # local database (scripts/db.sh); they use their own, test_eocalert, never yours.
@@ -15,6 +16,8 @@ if [ -f .env ]; then export UV_ENV_FILE=.env; fi
 
 (set -x; uv run ruff check .)
 (set -x; uv run ruff format --check .)
+# The shell scripts, following the files they load (-x).
+(set -x; uv run shellcheck -x scripts/*.sh scripts/shared/*.sh cloud/gcp/*.sh)
 (set -x; uv run ty check)
 (set -x; uv run python manage.py check)
 # Fails if a model changed without its migration. Writes nothing.

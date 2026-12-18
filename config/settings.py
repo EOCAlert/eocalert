@@ -31,7 +31,7 @@ def env_list(name: str) -> list[str]:
 def env_count(name: str, default: str = "") -> int:
     """Return an environment variable as a whole number, or stop with a clear message."""
     value = os.environ.get(name, "").strip() or default
-    if not value.isdecimal():
+    if not (value.isascii() and value.isdigit()):
         raise ImproperlyConfigured(
             f"{name} must be set to a whole number, 0 or more (got {value!r})."
         )
@@ -47,6 +47,9 @@ if APP_ENV not in ("dev", "stg", "prd"):
 DEBUG = APP_ENV == "dev"
 SECRET_KEY = env("SECRET_KEY")
 ALLOWED_HOSTS = env_list("ALLOWED_HOSTS")
+if not DEBUG and not ALLOWED_HOSTS:
+    # Otherwise every page would answer 400, with nothing saying why.
+    raise ImproperlyConfigured("Set ALLOWED_HOSTS: the names this site answers to.")
 CSRF_TRUSTED_ORIGINS = env_list("CSRF_TRUSTED_ORIGINS")
 
 # How many proxies in front of EOCAlert add the visitor's address to
@@ -56,6 +59,23 @@ CSRF_TRUSTED_ORIGINS = env_list("CSRF_TRUSTED_ORIGINS")
 ALLAUTH_TRUSTED_PROXY_COUNT = env_count(
     "TRUSTED_PROXY_COUNT", default="0" if DEBUG else ""
 )
+
+# HTTPS, in stg and prd. The cloud's proxy handles the encryption and tells
+# Django with X-Forwarded-Proto, so pages and links know they're https. Cookies,
+# including the sign-in, are only ever sent over https, and plain http is sent
+# to https. Browsers are told to keep using https for this address (HSTS), but
+# not for other addresses under the same domain: for HSTS_SECONDS, an hour by
+# default, raised to a year (31536000) once the address is known to work.
+if not DEBUG:
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SECURE_SSL_REDIRECT = True
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    LANGUAGE_COOKIE_SECURE = True
+    SECURE_HSTS_SECONDS = env_count("HSTS_SECONDS", default="3600")
+    # Not for every address under the domain (W005), nor on browsers' built-in
+    # https-only list (W021): the domain may hold other sites EOCAlert doesn't run.
+    SILENCED_SYSTEM_CHECKS = ["security.W005", "security.W021"]
 
 
 # --- Applications ------------------------------------------------------------

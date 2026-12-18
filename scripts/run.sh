@@ -16,5 +16,7 @@ fi
 # Ctrl+C and closing the tab both stop it; Docker alone keeps it running when
 # the tab closes.
 trap 'docker stop eocalert >/dev/null 2>&1' INT HUP TERM
+# $db_flags holds several flags: split on purpose.
+# shellcheck disable=SC2086
 (set -x; docker run --rm --name eocalert --env-file .env $db_flags -p 8000:8000 eocalert) &
 wait $! || true
