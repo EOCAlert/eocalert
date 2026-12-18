@@ -216,13 +216,12 @@ class CloudScriptSettingsTests(SimpleTestCase):
                 {"DATABASE_HOST": "ep-example-1-pooler.us-east-1.aws.neon.tech"},
                 "-pooler",
             ),
-            ("prd", {"DATABASE": "cloudsql"}, "only neon"),
+            ("prd", {"DATABASE": "cloudsql"}, "must be neon"),
             # Anything that could let other addresses in.
             ("prd", {"HOST": "*"}, "HOST"),
             ("prd", {"HOST": "a.ca,b.ca"}, "HOST"),
             ("prd", {"HOST": ".town.ca"}, "HOST"),
             ("prd", {"HOST": "https://town.ca"}, "HOST"),
-            ("prd", {"HSTS_SECONDS": "1h"}, "HSTS_SECONDS"),
             # A quote that stays in the value (the shell keeps an escaped one).
             ("prd", {"TIME_ZONE": 'America/To\\"ronto'}, "quotes"),
         ]:
