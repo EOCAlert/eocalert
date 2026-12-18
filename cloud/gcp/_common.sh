@@ -64,7 +64,8 @@ check_tools() {
   [ -n "$account" ] || fail "Sign in first: gcloud auth login"
 }
 
-# Asks before changing anything. A piped "y" answers it too, so a script can approve prd: pipe with care.
+# Asks before changing anything. A piped "y" answers it too,
+# so a script can approve prd: pipe with care.
 confirm() {
   local answer=""
   printf 'Continue? (y/N) '
