@@ -33,9 +33,10 @@ if [ "$environment" = prd ]; then
     echo "merged into main on GitHub: commit, open a pull request, and merge it first." >&2
     exit 1
   fi
-  # main on EOCAlert's own repository, not a fork or another copy.
+  # main on EOCAlert's own repository on GitHub, not a fork or another copy. The
+  # host may be an SSH alias that starts with github.com, such as github.com-eocalert.
   case "$(git remote get-url origin)" in
-    *[:/]EOCAlert/eocalert | *[:/]EOCAlert/eocalert.git) ;;
+    *github.com*[:/]EOCAlert/eocalert | *github.com*[:/]EOCAlert/eocalert.git) ;;
     *)
       echo "origin isn't EOCAlert/eocalert on GitHub, so this commit can't be checked." >&2
       exit 1
@@ -45,9 +46,11 @@ if [ "$environment" = prd ]; then
     echo "Couldn't reach GitHub to check that this commit is on main." >&2
     exit 1
   fi
-  if ! git merge-base --is-ancestor HEAD FETCH_HEAD; then
-    echo "This commit isn't on main on GitHub. Production only runs merged code: merge the" >&2
-    echo "pull request, switch to main and pull, then run this again. To try a branch," >&2
+  # The latest main exactly: an older commit would put older code on a database
+  # that newer migrations may already have changed.
+  if [ "$(git rev-parse HEAD)" != "$(git rev-parse FETCH_HEAD)" ]; then
+    echo "This folder isn't on the latest main on GitHub. Production only runs the latest" >&2
+    echo "merged code: switch to main and pull, then run this again. To try a branch," >&2
     echo "use: cloud/gcp/deploy.sh stg" >&2
     exit 1
   fi
@@ -70,11 +73,19 @@ if [ -n "$HOST" ]; then
   origins="$origins,https://$HOST"
 fi
 
-# After a rollback, traffic is pinned to an older revision, and this deploy moves
-# it all to the new version: say so before asking.
-pinned="$(gcloud run services describe "$service" --flatten='status.traffic[]' \
+# If traffic is pinned to a revision by name, usually after a rollback, this deploy
+# moves it all to the new version: say so before asking.
+pinned=""
+if traffic="$(gcloud run services describe "$service" --flatten='status.traffic[]' \
   --format="value[separator='|'](status.traffic.revisionName,status.traffic.percent,status.traffic.latestRevision)" \
-  "$r" "$p" 2>/dev/null | awk -F'|' '$2 > 0 && $3 != "True" { print $1 " (" $2 "%)" }' || true)"
+  "$r" "$p" 2>&1)"; then
+  pinned="$(awk -F'|' '$2 > 0 && $3 != "True" { print $1 " (" $2 "%)" }' <<<"$traffic")"
+elif ! grep -qiE "cannot find|not found" <<<"$traffic" && [ "$environment" = prd ]; then
+  # Not a first deploy: the traffic couldn't be read, so a rollback could go unseen.
+  echo "Couldn't read the live service's traffic, so nothing was changed:" >&2
+  echo "$traffic" >&2
+  exit 1
+fi
 
 cat <<EOF
 EOCAlert deploy to $PROJECT, in $REGION, as $account
@@ -89,7 +100,7 @@ version keeps serving, though migrations that finished stay applied.
 
 EOF
 if [ -n "$pinned" ]; then
-  echo "Note: traffic was sent back to an older version (a rollback):"
+  echo "Note: traffic is pinned to this version, usually after a rollback:"
   printf '  %s\n' "$pinned"
   echo "This deploy moves all of it to the new version."
   echo

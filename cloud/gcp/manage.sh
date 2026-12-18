@@ -11,6 +11,10 @@
 # are read from Secret Manager into this script only, and passed to Docker by
 # name, so they never appear in a command line or on screen. Questions, such as
 # createsuperuser's, are asked here as usual.
+#
+# Don't run it while a deploy is under way. It checks the live version again after
+# you answer, but a short window remains while it downloads the image, in which a
+# deploy could migrate the database ahead of the code this runs.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 # shellcheck source=cloud/gcp/_common.sh
