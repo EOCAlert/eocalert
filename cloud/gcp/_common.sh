@@ -63,11 +63,11 @@ check_tools() {
   [ -n "$account" ] || fail "Sign in first: gcloud auth login"
 }
 
-# Asks on the terminal itself, so piped input stays with the command.
+# Asks before changing anything. A piped "y" answers it too.
 confirm() {
   local answer=""
   printf 'Continue? (y/N) '
-  read -r answer 2>/dev/null </dev/tty || fail "Run this in a terminal: it asks before changing anything."
+  read -r answer || true
   [ "$answer" = y ] || [ "$answer" = Y ] || fail "Stopped. Nothing was changed."
   echo
 }
