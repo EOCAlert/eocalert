@@ -35,12 +35,22 @@ start() {
     return
   fi
   # The app's container reaches the database over this private network.
+  # docker network inspect / create eocalert: create the network if it's missing.
   docker network inspect eocalert >/dev/null 2>&1 || docker network create eocalert >/dev/null
   echo "Starting on localhost:$db_port. Ctrl+C stops it; the data stays."
   # Ctrl+C and closing the tab both stop it; Docker alone keeps it running when
   # the tab closes.
   trap 'docker stop eocalert-db >/dev/null 2>&1' INT HUP TERM
-  # 127.0.0.1: reachable from this computer only.
+  # docker run postgres: the database, in a container.
+  #   --rm                                 delete the container when it stops (the data stays)
+  #   --name eocalert-db                   the container's name
+  #   --network eocalert                   the network the app's container uses
+  #   -e POSTGRES_DB                       the database to create
+  #   -e POSTGRES_USER                     its user
+  #   -e POSTGRES_PASSWORD                 its password, by name only, so it never shows
+  #   -p "127.0.0.1:$db_port:5432"         its port, reachable from this computer only
+  #   -v eocalert-db:/var/lib/postgresql   keep the data in the volume eocalert-db
+  #   "$image"                             the Postgres version
   (set -x; docker run --rm --name eocalert-db --network eocalert \
     -e POSTGRES_DB="$db_name" -e POSTGRES_USER="$db_user" -e POSTGRES_PASSWORD \
     -p "127.0.0.1:$db_port:5432" -v eocalert-db:/var/lib/postgresql "$image") &
@@ -49,11 +59,16 @@ start() {
 
 case "${1:-}" in
   "") start ;;
+  # docker exec eocalert-db psql: a psql prompt in the running database.
+  #   -it   a terminal, for typing
+  #   -U    the user
+  #   -d    the database
   psql) docker exec -it eocalert-db psql -U "$db_user" -d "$db_name" ;;
   reset)
-    read -r -p "Delete ALL data in the local database? [y/N] " answer
+    read -r -p "Delete ALL data in the local database? [y/N] " answer || true
     if [ "$answer" != "y" ]; then exit 1; fi
     if running; then (set -x; docker stop eocalert-db); fi
+    # docker volume rm: delete the data. --force: no error if it's already gone.
     (set -x; docker volume rm --force eocalert-db)
     start
     ;;

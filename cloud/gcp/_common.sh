@@ -49,6 +49,7 @@ load_settings() {
       fail "HOST in $settings must be a name only, such as eocalert.yourmunicipality.ca."
       ;;
   esac
+  # Added to every gcloud command, so it never uses gcloud's default project.
   p="--project=$PROJECT"
   r="--region=$REGION"
 }
@@ -63,12 +64,13 @@ check_tools() {
   [ -n "$account" ] || fail "Sign in first: gcloud auth login"
 }
 
-# Asks on the terminal itself, so piped input stays with the command.
+# Asks before changing anything. A piped "y" answers it too,
+# so a script can approve prd: pipe with care.
 confirm() {
   local answer=""
   printf 'Continue? (y/N) '
-  read -r answer 2>/dev/null </dev/tty || fail "Run this in a terminal: it asks before changing anything."
-  [ "$answer" = y ] || [ "$answer" = Y ] || fail "Stopped. Nothing was changed."
+  read -r answer || true
+  [ "$answer" = y ] || [ "$answer" = Y ] || fail "Stopped. Nothing was changed. (When piping, send y first.)"
   echo
 }
 

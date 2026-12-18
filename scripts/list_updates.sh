@@ -10,6 +10,7 @@ cd "$(dirname "$0")/.."
 
 # --- Python packages ---------------------------------------------------------
 echo "=== Python packages (\"latest:\" marks an update) ==="
+# uv tree: the packages. --outdated: mark newer versions. --depth 1: direct ones only.
 (set -x; uv tree --outdated --depth 1)
 echo ""
 
@@ -18,6 +19,7 @@ pinned_python=$(cat .python-version)
 from_line=$(grep -m1 '^FROM python:' Dockerfile)
 docker_python=$(echo "$from_line" | sed -E 's/^FROM python:([0-9.]+).*/\1/')
 minor=$(echo "$pinned_python" | cut -d. -f1,2)
+# uv python list <minor>: Python's releases. --only-downloads: ones it can download.
 newest_python=$(uv python list "$minor" --only-downloads 2>/dev/null \
   | awk '{print $1}' | grep -E '^cpython-[0-9.]+-' | head -1 | cut -d- -f2)
 
@@ -34,6 +36,8 @@ echo ""
 docker_uv=$(grep -m1 'ghcr.io/astral-sh/uv:' Dockerfile | sed -E 's/.*uv:([0-9.]+).*/\1/')
 echo "=== uv ==="
 echo "Dockerfile:        $docker_uv"
+# uv self version --short: this uv's version only. uv self update --dry-run: the
+# newest, without updating.
 echo "This machine:      $(uv self version --short)"
 uv self update --dry-run 2>&1 | grep -v '^info:' || true
 echo ""

@@ -14,17 +14,24 @@ cd "$(dirname "$0")/../.."
 # Use .env when it exists (your computer); CI has none.
 if [ -f .env ]; then export UV_ENV_FILE=.env; fi
 
+# ruff check: Python mistakes and style. ruff format --check: only report what
+# isn't formatted, without changing it. ".": this folder.
 (set -x; uv run ruff check .)
 (set -x; uv run ruff format --check .)
-# The shell scripts, following the files they load (-x).
+# Mistakes in the shell scripts, found by shellcheck. -x: follow the files they load.
 (set -x; uv run shellcheck -x scripts/*.sh scripts/shared/*.sh cloud/gcp/*.sh)
+# ty check: the Python types.
 (set -x; uv run ty check)
+# manage.py check: Django's own checks of the settings and models.
 (set -x; uv run python manage.py check)
-# Fails if a model changed without its migration. Writes nothing.
+# manage.py makemigrations: fails if a model changed without its migration.
+#   --check     fail instead of only reporting it
+#   --dry-run   write nothing
 (set -x; uv run python manage.py makemigrations --check --dry-run)
 
-# Creates test_eocalert, runs the migrations and tests in it, then deletes it.
-# --noinput: replaces one left behind by an interrupted run.
+# manage.py test: creates test_eocalert, runs the migrations and tests in it,
+# then deletes it.
+#   --noinput   replace one left behind by an interrupted run, without asking
 if ! (set -x; uv run python manage.py test --noinput); then
   echo "Tests failed. If it says \"Connection refused\", start the database: scripts/db.sh" >&2
   exit 1

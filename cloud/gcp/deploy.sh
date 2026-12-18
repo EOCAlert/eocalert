@@ -24,6 +24,8 @@ version="$(date -u +%Y%m%d-%H%M%S)-$(git rev-parse --short HEAD)"
 changes="$(git status --porcelain)"
 [ -z "$changes" ] || version="$version-dirty"
 image="$registry/$PROJECT/eocalert/eocalert:$version"
+# gcloud projects describe <project>: the project's details.
+#   --format='value(projectNumber)'   print only its number
 number="$(gcloud projects describe "$PROJECT" --format='value(projectNumber)')" ||
   fail "Couldn't read $PROJECT: check the project ID in $settings."
 # Cloud Run's own address, known before the first deploy.
@@ -64,6 +66,12 @@ EOF
 
 # Each secret's newest version, pinned, so every copy of the service uses the
 # same one: a new version takes effect at the next deploy.
+# gcloud secrets versions list <secret>: the secret's versions.
+#   --filter=state:ENABLED              only the ones that can be used
+#   --sort-by=~createTime               newest first (~ reverses the order)
+#   --limit=1                           only the first
+#   --format='value(name.basename())'   print only its number
+#   "$p"                                the project
 newest() {
   gcloud secrets versions list "$1" --filter=state:ENABLED --sort-by=~createTime \
     --limit=1 --format='value(name.basename())' "$p"
@@ -76,27 +84,64 @@ secrets="SECRET_KEY=secret-key:$key_version,DATABASE_PASSWORD=database-password:
 
 step "Building version $version for Google's servers, and uploading it"
 echo "On an Apple Mac this can take 5 to 15 minutes."
+# gcloud auth configure-docker <registry>: let Docker upload with your gcloud sign-in.
+#   --quiet   don't ask to confirm
 run gcloud auth configure-docker "$registry" --quiet
-# No attestation, so each upload counts as one image in the cleanup policy.
+# docker buildx build: build the image, and upload it.
+#   --platform linux/amd64   for Google's servers, which use Intel or AMD chips, not Apple's
+#   --provenance=false       no build record attached, so each upload counts as one image in the cleanup policy
+#   --sbom=false             no package list attached, for the same reason
+#   --tag                    the image's name and version
+#   --push                   upload it once built
+#   .                        build from this folder
 run docker buildx build --platform linux/amd64 --provenance=false --sbom=false \
   --tag "$image" --push .
 
 step "Running the migrations"
+# gcloud run jobs deploy <job>: create or update the migration job.
+#   --image                         the new version
+#   --service-account               run as eocalert-run
+#   --env-vars-file                 the settings, from the file above
+#   --set-secrets                   the secrets, from Secret Manager
+#   --command=python                the program to run
+#   --args=manage.py,migrate,...    Django's migrate, without asking questions (--noinput)
+#   --tasks=1                       one copy
+#   --max-retries=0                 don't retry: a failed migration needs a person
+#   --task-timeout=10m              stop it after 10 minutes
+#   "$r" "$p"                       the region and project
 run gcloud run jobs deploy "$job" --image="$image" --service-account="$runner" \
   --env-vars-file="$settings_file" --set-secrets="$secrets" \
   --command=python --args=manage.py,migrate,--noinput \
   --tasks=1 --max-retries=0 --task-timeout=10m "$r" "$p"
+# gcloud run jobs execute <job>: run the migrations now.
+#   --wait      until they finish, and fail if they fail
+#   "$r" "$p"   the region and project
 run gcloud run jobs execute "$job" --wait "$r" "$p" ||
   fail "The migrations failed, so the new version wasn't started. Any that finished stay applied."
 
 step "Starting version $version"
-# Public, since EOCAlert does its own sign-in. Scales to zero, and to 2 copies at most.
+# gcloud run deploy <service>: start the new version.
+#   --image                  the new version
+#   --service-account        run as eocalert-run
+#   --env-vars-file          the settings, from the file above
+#   --set-secrets            the secrets, from Secret Manager
+#   --no-invoker-iam-check   public, since EOCAlert does its own sign-in
+#   --min-instances=0        scale to zero when unused, so it costs nothing then
+#   --max-instances=2        at most 2 copies, to cap the cost
+#   --cpu=1                  one processor per copy
+#   --memory=512Mi           memory per copy
+#   --cpu-boost              more processor while starting, so it starts faster
+#   "$r" "$p"                the region and project
 run gcloud run deploy "$service" --image="$image" --service-account="$runner" \
   --env-vars-file="$settings_file" --set-secrets="$secrets" \
   --no-invoker-iam-check --min-instances=0 --max-instances=2 \
   --cpu=1 --memory=512Mi --cpu-boost "$r" "$p" ||
   fail "The migrations were applied, but the new version didn't start: the previous one still serves."
-# All traffic to the new version, even after a rollback.
+# gcloud run services update-traffic <service>: all traffic to the new version,
+# even after a rollback.
+#   --to-latest     the newest version
+#   --format=none   print nothing when it works
+#   "$r" "$p"       the region and project
 run gcloud run services update-traffic "$service" --to-latest --format=none "$r" "$p"
 
 echo "Done: version $version is live at https://${HOST:-$run_host}"
