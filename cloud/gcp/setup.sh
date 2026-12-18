@@ -95,7 +95,7 @@ else
   docker image inspect eocalert >/dev/null 2>&1 || fail "Start Docker and build the image first: scripts/build.sh"
   # docker run eocalert python: Django makes the key, in a throwaway container.
   #   --rm             delete the container afterwards
-  #   --network=none   no network, so nothing can see the key
+  #   --network=none   no network, so the key can't be sent anywhere
   #   -c               run this Python code
   key="$(docker run --rm --network=none eocalert python -c \
     "from django.core.management.utils import get_random_secret_key as k; print(k(), end='')")"
@@ -109,7 +109,7 @@ if has_secret database-password; then
   already
 else
   echo "In Neon: Connect, the $environment branch, the eocalert database, Show password."
-  read -rs -p "Paste only the password (it won't show), then press Return: " password || true
+  read -rs -p "Paste only the password (it won't show), then press Return: " password </dev/tty || true
   echo
   [ -n "$password" ] || fail "No password given. Nothing was stored."
   printf %s "$password" | store_secret database-password
