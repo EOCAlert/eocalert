@@ -71,7 +71,7 @@ newest() {
 key_version="$(newest secret-key)"
 password_version="$(newest database-password)"
 [ -n "$key_version" ] && [ -n "$password_version" ] ||
-  fail "Couldn't find the secrets: run cloud/gcp/setup.sh $environment first."
+  fail "Couldn't find the secrets: run cloud/gcp/setup.sh $environment, or add a version in Secret Manager."
 secrets="SECRET_KEY=secret-key:$key_version,DATABASE_PASSWORD=database-password:$password_version"
 
 step "Building version $version for Google's servers, and uploading it"

@@ -7,6 +7,7 @@
 # from the live service. Needs gcloud, signed in, and Docker running.
 #
 # The secrets are passed to Docker by name only, so they never appear on screen.
+# It uses the newest deployed version: after a rollback, deploy again first.
 # Don't run it during a deploy: the code and the database could briefly differ.
 set -euo pipefail
 cd "$(dirname "$0")/../.."

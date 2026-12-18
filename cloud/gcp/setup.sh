@@ -63,7 +63,7 @@ step "Secret: secret-key, Django's signing key"
 if has_secret secret-key; then
   already
 else
-  docker image inspect eocalert >/dev/null 2>&1 || fail "Build the image first: scripts/build.sh"
+  docker image inspect eocalert >/dev/null 2>&1 || fail "Start Docker and build the image first: scripts/build.sh"
   key="$(docker run --rm --network=none eocalert python -c \
     "from django.core.management.utils import get_random_secret_key as k; print(k(), end='')")"
   [ "${#key}" -ge 50 ] || fail "Couldn't make the secret key. Nothing was stored."
