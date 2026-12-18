@@ -17,11 +17,11 @@ fi
 # the tab closes.
 trap 'docker stop eocalert >/dev/null 2>&1' INT HUP TERM
 # docker run eocalert: the app, as it ships.
-#   --rm              delete the container when it stops
-#   --name eocalert   the container's name, used by shell.sh
-#   --env-file .env   the settings
-#   $db_flags         the local database (scripts/_db_flags.sh), split on purpose
-#   -p 8000:8000      reachable at localhost:8000
+#   --rm                     delete the container when it stops
+#   --name eocalert          the container's name, used by shell.sh
+#   --env-file .env          the settings
+#   $db_flags                the local database (scripts/_db_flags.sh), split on purpose
+#   -p 127.0.0.1:8000:8000   reachable at localhost:8000, from this computer only
 # shellcheck disable=SC2086
-(set -x; docker run --rm --name eocalert --env-file .env $db_flags -p 8000:8000 eocalert) &
+(set -x; docker run --rm --name eocalert --env-file .env $db_flags -p 127.0.0.1:8000:8000 eocalert) &
 wait $! || true

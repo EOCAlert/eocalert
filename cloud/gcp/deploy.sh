@@ -89,7 +89,7 @@ echo "On an Apple Mac this can take 5 to 15 minutes."
 run gcloud auth configure-docker "$registry" --quiet
 # docker buildx build: build the image, and upload it.
 #   --platform linux/amd64   for Google's servers, which use Intel or AMD chips, not Apple's
-#   --provenance=false       no build record attached, so each upload counts as one
+#   --provenance=false       no build record attached, so each upload counts as one image in the cleanup policy
 #   --sbom=false             no package list attached, for the same reason
 #   --tag                    the image's name and version
 #   --push                   upload it once built

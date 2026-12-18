@@ -109,7 +109,7 @@ if has_secret database-password; then
   already
 else
   echo "In Neon: Connect, the $environment branch, the eocalert database, Show password."
-  read -rs -p "Paste only the password (it won't show), then press Return: " password
+  read -rs -p "Paste only the password (it won't show), then press Return: " password || true
   echo
   [ -n "$password" ] || fail "No password given. Nothing was stored."
   printf %s "$password" | store_secret database-password
