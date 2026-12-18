@@ -62,7 +62,11 @@ class CloudSettingsTests(SimpleTestCase):
     """The settings for stg and prd, which the other tests (in dev) never load."""
 
     def settings_for(
-        self, app_env: str, without: str = "", fails: bool = False
+        self,
+        app_env: str,
+        without: str = "",
+        fails: bool = False,
+        extra: dict[str, str] | None = None,
     ) -> dict[str, object]:
         names = [
             "DEBUG",
@@ -93,6 +97,7 @@ class CloudSettingsTests(SimpleTestCase):
             "TIME_ZONE": "America/Toronto",
         }
         environment.pop(without, None)
+        environment.update(extra or {})
         result = subprocess.run(
             [sys.executable, "-c", code],
             env=environment,
@@ -146,3 +151,13 @@ class CloudSettingsTests(SimpleTestCase):
                 self.assertIn("Set ALLOWED_HOSTS", str(result["error"]))
         # A computer doesn't: localhost works without it.
         self.assertTrue(self.settings_for("dev", without="ALLOWED_HOSTS")["DEBUG"])
+
+    def test_hsts_can_be_raised_to_a_year(self) -> None:
+        settings = self.settings_for("prd", extra={"HSTS_SECONDS": "31536000"})
+        self.assertEqual(settings["SECURE_HSTS_SECONDS"], 31536000)
+        for value in ("1h", "-1", "one"):
+            with self.subTest(value=value):
+                result = self.settings_for(
+                    "prd", fails=True, extra={"HSTS_SECONDS": value}
+                )
+                self.assertIn("HSTS_SECONDS", str(result["error"]))

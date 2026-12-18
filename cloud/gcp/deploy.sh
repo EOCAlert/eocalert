@@ -5,6 +5,10 @@
 #   cloud/gcp/deploy.sh prd
 # Reads cloud/gcp/<environment>.env. Run setup.sh once before the first deploy.
 # Needs gcloud, signed in, and Docker running.
+#
+# Never run two deploys to the same environment at once. The script notices most
+# overlaps and steps aside, but a short window remains, in which an older version
+# could start on a newer database.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 # shellcheck source=cloud/gcp/_common.sh
