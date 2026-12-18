@@ -40,7 +40,12 @@ settings_args=()
 key_version=""
 password_version=""
 live_database=""
-while IFS='|' read -r name value version; do
+while IFS='|' read -r name value version extra; do
+  # A | inside a value would shift the parts: stop rather than misread it.
+  if [ -n "$extra" ]; then
+    echo "A live setting, $name, contains |, so it can't be read safely." >&2
+    exit 1
+  fi
   case "$name" in
     SECRET_KEY) key_version="$version" ;;
     DATABASE_PASSWORD) password_version="$version" ;;

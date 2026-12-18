@@ -123,10 +123,16 @@ check_tools() {
   fi
 }
 
-# Asks before changing anything.
+# Asks before changing anything, on the terminal itself: never from piped input,
+# which belongs to the command (such as "manage.sh prd shell < fix.py").
 confirm() {
-  local answer
-  read -r -p "Continue? (y/N) " answer
+  local answer=""
+  printf 'Continue? (y/N) '
+  if ! read -r answer 2>/dev/null </dev/tty; then
+    echo
+    echo "This asks before changing anything, so run it in a terminal." >&2
+    exit 1
+  fi
   if [ "$answer" != "y" ] && [ "$answer" != "Y" ]; then
     echo "Stopped. Nothing was changed."
     exit 1

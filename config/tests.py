@@ -4,7 +4,9 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
+from typing import ClassVar
 
 from django.test import RequestFactory, SimpleTestCase, override_settings
 from django.urls import reverse
@@ -164,3 +166,82 @@ class CloudSettingsTests(SimpleTestCase):
                     "prd", fails=True, extra={"HSTS_SECONDS": value}
                 )
                 self.assertIn("HSTS_SECONDS", str(result["error"]))
+
+
+class CloudScriptSettingsTests(SimpleTestCase):
+    """The checks cloud/gcp/_common.sh makes on a settings file, before anything changes."""
+
+    common = Path(__file__).resolve().parent.parent / "cloud" / "gcp" / "_common.sh"
+    valid: ClassVar[dict[str, str]] = {
+        "PROJECT": "town-eocalert-prd",
+        "REGION": "us-east4",
+        "DATABASE": "neon",
+        "DATABASE_HOST": "ep-example-1.us-east-1.aws.neon.tech",
+        "HOST": "eocalert.town.ca",
+        "HSTS_SECONDS": "3600",
+    }
+
+    def load(
+        self, environment: str, **changes: str
+    ) -> subprocess.CompletedProcess[str]:
+        """Loads a settings file with these changes, as the scripts do."""
+        values = self.valid | changes
+        with tempfile.TemporaryDirectory() as folder:
+            settings = Path(folder) / "cloud" / "gcp" / f"{environment}.env"
+            settings.parent.mkdir(parents=True)
+            settings.write_text("".join(f"{k}={v}\n" for k, v in values.items()))
+            return subprocess.run(
+                [
+                    "bash",
+                    "-c",
+                    f'. "{self.common}"; load_settings test.sh {environment}',
+                ],
+                cwd=folder,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+
+    def test_good_settings_load(self) -> None:
+        result = self.load("prd")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_bad_settings_stop_before_anything_changes(self) -> None:
+        for environment, changes, message in [
+            # A copied file that still names the other environment's project.
+            ("stg", {}, "end in -stg"),
+            ("prd", {"PROJECT": "town-prd"}, 'contain "eocalert"'),
+            (
+                "prd",
+                {"DATABASE_HOST": "ep-example-1-pooler.us-east-1.aws.neon.tech"},
+                "-pooler",
+            ),
+            ("prd", {"DATABASE": "cloudsql"}, "only neon"),
+            # Anything that could let other addresses in.
+            ("prd", {"HOST": "*"}, "HOST"),
+            ("prd", {"HOST": "a.ca,b.ca"}, "HOST"),
+            ("prd", {"HOST": ".town.ca"}, "HOST"),
+            ("prd", {"HOST": "https://town.ca"}, "HOST"),
+            ("prd", {"HSTS_SECONDS": "1h"}, "HSTS_SECONDS"),
+            # A quote that stays in the value (the shell keeps an escaped one).
+            ("prd", {"TIME_ZONE": 'America/To\\"ronto'}, "quotes"),
+        ]:
+            with self.subTest(environment=environment, changes=changes):
+                result = self.load(environment, **changes)
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn(message, result.stderr)
+
+    def test_windows_line_endings_are_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            settings = Path(folder) / "cloud" / "gcp" / "prd.env"
+            settings.parent.mkdir(parents=True)
+            settings.write_text("".join(f"{k}={v}\r\n" for k, v in self.valid.items()))
+            result = subprocess.run(
+                ["bash", "-c", f'. "{self.common}"; load_settings test.sh prd'],
+                cwd=folder,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Windows line endings", result.stderr)
