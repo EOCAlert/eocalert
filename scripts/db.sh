@@ -65,7 +65,7 @@ case "${1:-}" in
   #   -d    the database
   psql) docker exec -it eocalert-db psql -U "$db_user" -d "$db_name" ;;
   reset)
-    read -r -p "Delete ALL data in the local database? [y/N] " answer
+    read -r -p "Delete ALL data in the local database? [y/N] " answer || true
     if [ "$answer" != "y" ]; then exit 1; fi
     if running; then (set -x; docker stop eocalert-db); fi
     # docker volume rm: delete the data. --force: no error if it's already gone.

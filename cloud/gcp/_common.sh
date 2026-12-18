@@ -69,7 +69,7 @@ confirm() {
   local answer=""
   printf 'Continue? (y/N) '
   read -r answer || true
-  [ "$answer" = y ] || [ "$answer" = Y ] || fail "Stopped. Nothing was changed."
+  [ "$answer" = y ] || [ "$answer" = Y ] || fail "Stopped. Nothing was changed. (When piping, send y first.)"
   echo
 }
 
