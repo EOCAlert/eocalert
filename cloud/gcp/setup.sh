@@ -4,7 +4,8 @@
 #   cloud/gcp/setup.sh stg
 #   cloud/gcp/setup.sh prd
 # Reads cloud/gcp/<environment>.env. Needs gcloud, signed in, and the eocalert
-# image built (scripts/build.sh), which makes the secret key.
+# image built (scripts/build.sh), which makes the secret key. The first run needs a
+# terminal, to type the database password.
 #
 # Done by hand first (the book, Chapter 27): the account with 2-Step
 # Verification, the billing account and budget alert, the project and its
@@ -20,7 +21,7 @@ cat <<EOF
 EOCAlert setup for $PROJECT, in $REGION, as $account
 
 It will:
-  1. turn on Cloud Run, Artifact Registry, Secret Manager, Cloud Build and IAM
+  1. turn on Cloud Run, Artifact Registry, Secret Manager and IAM
   2. create image storage named eocalert, keeping only the 10 newest images
   3. create the secrets secret-key and database-password ($DATABASE)
   4. create the account eocalert-run, which can read only those two secrets
@@ -44,11 +45,10 @@ step "Turning on the services"
 #   run.googleapis.com                Cloud Run, which runs EOCAlert
 #   artifactregistry.googleapis.com   Artifact Registry, which stores the images
 #   secretmanager.googleapis.com      Secret Manager, which keeps the secrets
-#   cloudbuild.googleapis.com         Cloud Build, Google's image builder
 #   iam.googleapis.com                IAM, the accounts and their permissions
 #   "$p"                              the project
 run gcloud services enable run.googleapis.com artifactregistry.googleapis.com \
-  secretmanager.googleapis.com cloudbuild.googleapis.com iam.googleapis.com "$p"
+  secretmanager.googleapis.com iam.googleapis.com "$p"
 
 step "Image storage: eocalert, in $REGION"
 # gcloud artifacts repositories describe eocalert: fails if it doesn't exist yet.
