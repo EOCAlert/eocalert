@@ -3,7 +3,8 @@
 # already exists.
 #   cloud/gcp/setup.sh stg
 #   cloud/gcp/setup.sh prd
-# Reads cloud/gcp/<environment>.env. Needs gcloud, signed in, and the eocalert
+#   cloud/gcp/setup.sh demo-prd  another install, from demo-prd.env
+# Reads cloud/gcp/<name>.env. Needs gcloud, signed in, and the eocalert
 # image built (scripts/build.sh), which makes the secret key. The first run needs a
 # terminal, to type the database password.
 #
@@ -113,7 +114,7 @@ step "Secret: database-password"
 if has_secret database-password; then
   already
 else
-  echo "In Neon: Connect, the $environment branch, the eocalert database, Show password."
+  echo "In Neon: Connect, the $PROJECT branch, the eocalert database, Show password."
   read -rs -p "Paste only the password (it won't show), then press Return: " password </dev/tty ||
     fail "Run this in a terminal to type the password. Nothing was stored."
   echo

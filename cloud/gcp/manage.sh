@@ -4,7 +4,8 @@
 #   cloud/gcp/manage.sh prd createsuperuser
 #   cloud/gcp/manage.sh stg showmigrations
 #   cloud/gcp/manage.sh prd shell -c "$(cat fix.py)"
-# Reads the project and region from cloud/gcp/<environment>.env, and the rest
+#   cloud/gcp/manage.sh demo-prd createsuperuser  another install
+# Reads the project and region from cloud/gcp/<name>.env, and the rest
 # from the live service. Needs gcloud, signed in, and Docker running.
 #
 # The secrets are passed to Docker by name only, so they never appear on screen.
@@ -19,7 +20,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 # shellcheck source=cloud/gcp/_common.sh
 . cloud/gcp/_common.sh
-[ "$#" -ge 2 ] || fail "Usage: cloud/gcp/manage.sh stg|prd <command>, such as: createsuperuser"
+[ "$#" -ge 2 ] || fail "Usage: cloud/gcp/manage.sh <name> <command>, such as: cloud/gcp/manage.sh demo-prd createsuperuser"
 load_settings manage.sh "$1" PROJECT REGION DATABASE
 shift
 check_tools docker

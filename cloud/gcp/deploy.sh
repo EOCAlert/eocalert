@@ -3,7 +3,8 @@
 # image, run the migrations, then start the new version.
 #   cloud/gcp/deploy.sh stg     try it on staging first
 #   cloud/gcp/deploy.sh prd
-# Reads cloud/gcp/<environment>.env. Needs gcloud, signed in, and Docker running.
+#   cloud/gcp/deploy.sh demo-prd  another install, from demo-prd.env
+# Reads cloud/gcp/<name>.env. Needs gcloud, signed in, and Docker running.
 # Run setup.sh once before the first deploy.
 #
 # Never run two deploys to the same environment at once: they share one
@@ -26,6 +27,7 @@ job=eocalert-migrate
 runner="eocalert-run@$PROJECT.iam.gserviceaccount.com"
 registry="$REGION-docker.pkg.dev"
 version="$(date -u +%Y%m%d-%H%M%S)-$(git rev-parse --short HEAD)"
+branch="$(git branch --show-current)"
 changes="$(git status --porcelain)"
 [ -z "$changes" ] || version="$version-dirty"
 image="$registry/$PROJECT/eocalert/eocalert:$version"
@@ -42,12 +44,11 @@ cat <<EOF
 EOCAlert deploy to $PROJECT, in $REGION, as $account
 
 It will:
-  1. build the image from this folder, as version $version, and upload it
+  1. build the image from this folder, on branch ${branch:-(none)}, as version $version, and upload it
   2. run the migrations on the $environment database ($DATABASE_HOST)
   3. if they succeed, start the new version at https://${HOST:-$run_host}
 
 EOF
-branch="$(git branch --show-current)"
 [ "$branch" = main ] || printf 'WARNING: DEPLOYING FROM BRANCH %s, NOT MAIN.\n\n' "${branch:-(none)}"
 [ -z "$changes" ] || printf "WARNING: THIS FOLDER HAS UNCOMMITTED CHANGES. THEY'LL BE DEPLOYED TOO.\n\n"
 confirm
@@ -57,7 +58,7 @@ confirm
 settings_file="$(mktemp)"
 trap 'rm -f "$settings_file"' EXIT
 cat >"$settings_file" <<EOF
-APP_ENV: "$environment"
+APP_ENV: "$mode"
 ALLOWED_HOSTS: "$hosts"
 CSRF_TRUSTED_ORIGINS: "$origins"
 TRUSTED_PROXY_COUNT: "1"

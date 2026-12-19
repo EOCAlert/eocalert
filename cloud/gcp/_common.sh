@@ -5,18 +5,21 @@
 
 export DOCKER_CLI_HINTS=false
 
-# Reads cloud/gcp/<environment>.env and checks it, before anything changes.
-#   load_settings <script name> <stg|prd> <settings this script needs>
+# Reads cloud/gcp/<name>.env and checks it, before anything changes. The name is
+# stg, prd, or ends in -stg or -prd, such as demo-prd, which sets the mode.
+#   load_settings <script name> <name> <settings this script needs>
 load_settings() {
   local script="$1" name
   environment="$2"
   shift 2
   case "$environment" in
-    stg | prd) ;;
-    *) fail "Usage: cloud/gcp/$script stg|prd" ;;
+    stg | prd | *-stg | *-prd) ;;
+    *) fail "Usage: cloud/gcp/$script <name>: stg, prd, or a name ending in -stg or -prd" ;;
   esac
+  # stg or prd: the part after the last hyphen.
+  mode="${environment##*-}"
   settings="cloud/gcp/$environment.env"
-  [ -f "$settings" ] || fail "Copy cloud/gcp/$environment.env.example to $settings, and fill it in."
+  [ -f "$settings" ] || fail "Copy cloud/gcp/$mode.env.example to $settings, and fill it in."
   if grep -q $'\r' "$settings"; then
     fail "$settings has Windows line endings: save it with Unix (LF) ones."
   fi
@@ -34,10 +37,10 @@ load_settings() {
       *'"'* | *\\* | *"'"* | *$'\n'*) fail "$name in $settings can't contain quotes, backslashes or line breaks." ;;
     esac
   done
-  # Named for EOCAlert and this environment, so a copied file can't reach the wrong one.
+  # Named for EOCAlert and this install, so a copied file can't reach the wrong one.
   case "$PROJECT" in
-    *eocalert*-"$environment") ;;
-    *) fail "$PROJECT must contain \"eocalert\" and end in -$environment. Check $settings." ;;
+    *eocalert-"$environment") ;;
+    *) fail "$PROJECT must end in eocalert-$environment, such as town-eocalert-$environment. Check $settings." ;;
   esac
   [ "$DATABASE" = neon ] || fail "DATABASE in $settings must be neon: Cloud SQL comes later."
   case "$DATABASE_HOST" in
