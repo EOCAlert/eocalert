@@ -45,10 +45,12 @@ load_settings() {
     fi
   done
   # The project is best named for EOCAlert and this install, such as
-  # town-eocalert-prd. Any other name, such as the municipality's own: warn.
+  # town-eocalert-prd. Named for another install: a copied or renamed file, so
+  # stop. Any other name, such as the municipality's own: warn.
   project_warning=""
   case "$PROJECT" in
     *eocalert-"$environment") ;;
+    *eocalert-*stg | *eocalert-*prd) fail "$PROJECT is named for another install. Check $settings." ;;
     *) project_warning="WARNING: THE PROJECT $PROJECT DOESN'T END IN eocalert-$environment. CHECK THAT $settings NAMES THE RIGHT ONE." ;;
   esac
   [ "$DATABASE" = neon ] || fail "DATABASE in $settings must be neon: Cloud SQL comes later."

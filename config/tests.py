@@ -242,6 +242,9 @@ class CloudScriptSettingsTests(SimpleTestCase):
 
     def test_bad_settings_stop_before_anything_changes(self) -> None:
         for environment, changes, message in [
+            # A renamed file that names another install's project.
+            ("stg", {"PROJECT": "town-eocalert-prd"}, "another install"),
+            ("prd", {"PROJECT": "town-eocalert-demo-prd"}, "another install"),
             # A name that doesn't say stg or prd.
             ("demo", {}, "Usage"),
             (
