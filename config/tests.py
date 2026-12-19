@@ -228,9 +228,9 @@ class CloudScriptSettingsTests(SimpleTestCase):
     def test_bad_settings_stop_before_anything_changes(self) -> None:
         for environment, changes, message in [
             # A copied file that still names another install's project.
-            ("stg", {"PROJECT": "town-eocalert-prd"}, "another install"),
-            ("prd", {"PROJECT": "town-eocalert-demo-prd"}, "another install"),
-            ("demo-prd", {"PROJECT": "town-eocalert-prd"}, "another install"),
+            ("stg", {"PROJECT": "town-eocalert-prd"}, "for the prd install"),
+            ("prd", {"PROJECT": "town-eocalert-demo-prd"}, "for the demo-prd install"),
+            ("demo-prd", {"PROJECT": "town-eocalert-prd"}, "to cloud/gcp/prd.env"),
             # A name that doesn't say stg or prd.
             ("demo", {}, "Usage"),
             (

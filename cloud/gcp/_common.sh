@@ -9,7 +9,7 @@ export DOCKER_CLI_HINTS=false
 # stg, prd, or ends in -stg or -prd, such as demo-prd, which sets the mode.
 #   load_settings <script name> <name> <settings this script needs>
 load_settings() {
-  local script="$1" name
+  local script="$1" name other
   environment="$2"
   shift 2
   case "$environment" in
@@ -43,7 +43,11 @@ load_settings() {
   project_warning=""
   case "$PROJECT" in
     *eocalert-"$environment") ;;
-    *eocalert-*stg | *eocalert-*prd) fail "$PROJECT is named for another install. Check $settings." ;;
+    *eocalert-*stg | *eocalert-*prd)
+      # The install it names: the part after the last "eocalert-".
+      other="${PROJECT##*eocalert-}"
+      fail "$PROJECT is the project for the $other install: check $settings, or rename it to cloud/gcp/$other.env."
+      ;;
     *) project_warning="WARNING: THE PROJECT $PROJECT DOESN'T END IN eocalert-$environment. CHECK THAT $settings NAMES THE RIGHT ONE." ;;
   esac
   [ "$DATABASE" = neon ] || fail "DATABASE in $settings must be neon: Cloud SQL comes later."
