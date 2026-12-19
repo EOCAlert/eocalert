@@ -182,19 +182,22 @@ class CloudScriptSettingsTests(SimpleTestCase):
     }
 
     def load(
-        self, environment: str, **changes: str
+        self, environment: str, copy: str = "", **changes: str
     ) -> subprocess.CompletedProcess[str]:
-        """Loads a settings file with these changes, as the scripts do."""
+        """Loads a settings file with these changes, as the scripts do. With
+        copy, a second settings file of that name has the same values."""
         values = self.valid | changes
         with tempfile.TemporaryDirectory() as folder:
-            settings = Path(folder) / "cloud" / "gcp" / f"{environment}.env"
-            settings.parent.mkdir(parents=True)
-            settings.write_text("".join(f"{k}={v}\n" for k, v in values.items()))
+            gcp = Path(folder) / "cloud" / "gcp"
+            gcp.mkdir(parents=True)
+            text = "".join(f"{k}={v}\n" for k, v in values.items())
+            for name in filter(None, [environment, copy]):
+                (gcp / f"{name}.env").write_text(text)
             return subprocess.run(
                 [
                     "bash",
                     "-c",
-                    f'. "{self.common}"; load_settings test.sh {environment} && echo "mode=$mode"',
+                    f'. "{self.common}"; load_settings test.sh {environment} && echo "mode=$mode $project_warning"',
                 ],
                 cwd=folder,
                 capture_output=True,
@@ -205,20 +208,43 @@ class CloudScriptSettingsTests(SimpleTestCase):
     def test_good_settings_load(self) -> None:
         result = self.load("prd")
         self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("WARNING", result.stdout)
 
     def test_a_named_install_loads_with_its_mode(self) -> None:
         for name, mode in [("demo-prd", "prd"), ("demo-stg", "stg")]:
             result = self.load(name, PROJECT=f"town-eocalert-{name}")
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn(f"mode={mode}", result.stdout)
+            self.assertNotIn("WARNING", result.stdout)
+
+    def test_another_project_name_warns(self) -> None:
+        # Projects named by the municipality's own rules.
+        for environment, project in [
+            ("prd", "qc-town-ops-prod-01"),
+            ("prd", "town-eocalert-prod"),
+        ]:
+            with self.subTest(environment=environment, project=project):
+                result = self.load(environment, PROJECT=project)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(f"DOESN'T END IN eocalert-{environment}", result.stdout)
+
+    def test_a_copied_settings_file_stops(self) -> None:
+        # Two settings files naming the same project, under any naming.
+        for environment, copy, project in [
+            ("stg", "prd", "town-eocalert-prd"),
+            ("demo-prd", "prd", "town-eocalert-prd"),
+            ("stg", "prd", "qc-town-ops-prod-01"),
+        ]:
+            with self.subTest(environment=environment, project=project):
+                result = self.load(environment, copy=copy, PROJECT=project)
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn(f"{copy}.env also names {project}", result.stderr)
 
     def test_bad_settings_stop_before_anything_changes(self) -> None:
         for environment, changes, message in [
-            # A copied file that still names the other environment's project.
-            ("stg", {}, "end in eocalert-stg"),
-            ("prd", {"PROJECT": "town-prd"}, "end in eocalert-prd"),
-            ("demo-prd", {}, "end in eocalert-demo-prd"),
-            ("prd", {"PROJECT": "town-eocalert-demo-prd"}, "end in eocalert-prd"),
+            # A renamed file that names another install's project.
+            ("stg", {"PROJECT": "town-eocalert-prd"}, "another install"),
+            ("prd", {"PROJECT": "town-eocalert-demo-prd"}, "another install"),
             # A name that doesn't say stg or prd.
             ("demo", {}, "Usage"),
             (

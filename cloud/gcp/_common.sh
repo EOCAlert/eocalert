@@ -9,7 +9,7 @@ export DOCKER_CLI_HINTS=false
 # stg, prd, or ends in -stg or -prd, such as demo-prd, which sets the mode.
 #   load_settings <script name> <name> <settings this script needs>
 load_settings() {
-  local script="$1" name
+  local script="$1" name other
   environment="$2"
   shift 2
   case "$environment" in
@@ -37,10 +37,21 @@ load_settings() {
       *'"'* | *\\* | *"'"* | *$'\n'*) fail "$name in $settings can't contain quotes, backslashes or line breaks." ;;
     esac
   done
-  # Named for EOCAlert and this install, so a copied file can't reach the wrong one.
+  # Another settings file naming the same project: one is likely a copy.
+  # (Plain PROJECT=value lines, as in the examples.)
+  for other in cloud/gcp/*.env; do
+    if [ "$other" != "$settings" ] && grep -qxF "PROJECT=$PROJECT" "$other"; then
+      fail "$other also names $PROJECT. If $settings is a copy of it, change its PROJECT."
+    fi
+  done
+  # The project is best named for EOCAlert and this install, such as
+  # town-eocalert-prd. Named for another install: a copied or renamed file, so
+  # stop. Any other name, such as the municipality's own: warn.
+  project_warning=""
   case "$PROJECT" in
     *eocalert-"$environment") ;;
-    *) fail "$PROJECT must end in eocalert-$environment, such as town-eocalert-$environment. Check $settings." ;;
+    *eocalert-*stg | *eocalert-*prd) fail "$PROJECT is named for another install. Check $settings." ;;
+    *) project_warning="WARNING: THE PROJECT $PROJECT DOESN'T END IN eocalert-$environment. CHECK THAT $settings NAMES THE RIGHT ONE." ;;
   esac
   [ "$DATABASE" = neon ] || fail "DATABASE in $settings must be neon: Cloud SQL comes later."
   case "$DATABASE_HOST" in
@@ -67,10 +78,11 @@ check_tools() {
   [ -n "$account" ] || fail "Sign in first: gcloud auth login"
 }
 
-# Asks before changing anything. A piped "y" answers it too,
-# so a script can approve prd: pipe with care.
+# Asks before changing anything, after any project warning from load_settings.
+# A piped "y" answers it too, so a script can approve prd: pipe with care.
 confirm() {
   local answer=""
+  [ -z "$project_warning" ] || printf '%s\n\n' "$project_warning"
   printf 'Continue? (y/N) '
   read -r answer || true
   [ "$answer" = y ] || [ "$answer" = Y ] || fail "Stopped. Nothing was changed. (When piping, send y first.)"
