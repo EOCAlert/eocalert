@@ -215,9 +215,10 @@ class CloudScriptSettingsTests(SimpleTestCase):
     def test_bad_settings_stop_before_anything_changes(self) -> None:
         for environment, changes, message in [
             # A copied file that still names the other environment's project.
-            ("stg", {}, "end in -stg"),
-            ("prd", {"PROJECT": "town-prd"}, 'contain "eocalert"'),
-            ("demo-prd", {}, "end in -demo-prd"),
+            ("stg", {}, "end in eocalert-stg"),
+            ("prd", {"PROJECT": "town-prd"}, "end in eocalert-prd"),
+            ("demo-prd", {}, "end in eocalert-demo-prd"),
+            ("prd", {"PROJECT": "town-eocalert-demo-prd"}, "end in eocalert-prd"),
             # A name that doesn't say stg or prd.
             ("demo", {}, "Usage"),
             (

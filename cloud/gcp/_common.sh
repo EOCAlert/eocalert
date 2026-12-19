@@ -37,10 +37,10 @@ load_settings() {
       *'"'* | *\\* | *"'"* | *$'\n'*) fail "$name in $settings can't contain quotes, backslashes or line breaks." ;;
     esac
   done
-  # Named for EOCAlert and this environment, so a copied file can't reach the wrong one.
+  # Named for EOCAlert and this install, so a copied file can't reach the wrong one.
   case "$PROJECT" in
-    *eocalert*-"$environment") ;;
-    *) fail "$PROJECT must contain \"eocalert\" and end in -$environment. Check $settings." ;;
+    *eocalert-"$environment") ;;
+    *) fail "$PROJECT must end in eocalert-$environment, such as town-eocalert-$environment. Check $settings." ;;
   esac
   [ "$DATABASE" = neon ] || fail "DATABASE in $settings must be neon: Cloud SQL comes later."
   case "$DATABASE_HOST" in
