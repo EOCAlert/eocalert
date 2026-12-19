@@ -194,7 +194,7 @@ class CloudScriptSettingsTests(SimpleTestCase):
                 [
                     "bash",
                     "-c",
-                    f'. "{self.common}"; load_settings test.sh {environment}',
+                    f'. "{self.common}"; load_settings test.sh {environment} && echo "mode=$mode"',
                 ],
                 cwd=folder,
                 capture_output=True,
@@ -206,9 +206,11 @@ class CloudScriptSettingsTests(SimpleTestCase):
         result = self.load("prd")
         self.assertEqual(result.returncode, 0, result.stderr)
 
-    def test_a_named_install_loads(self) -> None:
-        result = self.load("demo-prd", PROJECT="town-eocalert-demo-prd")
-        self.assertEqual(result.returncode, 0, result.stderr)
+    def test_a_named_install_loads_with_its_mode(self) -> None:
+        for name, mode in [("demo-prd", "prd"), ("demo-stg", "stg")]:
+            result = self.load(name, PROJECT=f"town-eocalert-{name}")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn(f"mode={mode}", result.stdout)
 
     def test_bad_settings_stop_before_anything_changes(self) -> None:
         for environment, changes, message in [

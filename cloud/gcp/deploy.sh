@@ -3,7 +3,8 @@
 # image, run the migrations, then start the new version.
 #   cloud/gcp/deploy.sh stg     try it on staging first
 #   cloud/gcp/deploy.sh prd
-# Reads cloud/gcp/<environment>.env. Needs gcloud, signed in, and Docker running.
+#   cloud/gcp/deploy.sh demo-prd  another install, from demo-prd.env
+# Reads cloud/gcp/<name>.env. Needs gcloud, signed in, and Docker running.
 # Run setup.sh once before the first deploy.
 #
 # Never run two deploys to the same environment at once: they share one
