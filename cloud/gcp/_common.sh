@@ -37,17 +37,17 @@ load_settings() {
       *'"'* | *\\* | *"'"* | *$'\n'*) fail "$name in $settings can't contain quotes, backslashes or line breaks." ;;
     esac
   done
+  # Another settings file naming the same project: one is likely a copy.
+  for other in cloud/gcp/*.env; do
+    if [ "$other" != "$settings" ] && grep -qxF "PROJECT=$PROJECT" "$other"; then
+      fail "$other also names $PROJECT. If $settings is a copy of it, change its PROJECT."
+    fi
+  done
   # The project is best named for EOCAlert and this install, such as
-  # town-eocalert-prd. Named for another install: a copied file, so stop.
-  # Any other name, such as the municipality's own: warn.
+  # town-eocalert-prd. Any other name, such as the municipality's own: warn.
   project_warning=""
   case "$PROJECT" in
     *eocalert-"$environment") ;;
-    *eocalert-*stg | *eocalert-*prd)
-      # The install it names: the part after the last "eocalert-".
-      other="${PROJECT##*eocalert-}"
-      fail "$PROJECT is the project for the $other install: check $settings, or rename it to cloud/gcp/$other.env."
-      ;;
     *) project_warning="WARNING: THE PROJECT $PROJECT DOESN'T END IN eocalert-$environment. CHECK THAT $settings NAMES THE RIGHT ONE." ;;
   esac
   [ "$DATABASE" = neon ] || fail "DATABASE in $settings must be neon: Cloud SQL comes later."

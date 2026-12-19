@@ -182,14 +182,17 @@ class CloudScriptSettingsTests(SimpleTestCase):
     }
 
     def load(
-        self, environment: str, **changes: str
+        self, environment: str, copy: str = "", **changes: str
     ) -> subprocess.CompletedProcess[str]:
-        """Loads a settings file with these changes, as the scripts do."""
+        """Loads a settings file with these changes, as the scripts do. With
+        copy, a second settings file of that name has the same values."""
         values = self.valid | changes
         with tempfile.TemporaryDirectory() as folder:
-            settings = Path(folder) / "cloud" / "gcp" / f"{environment}.env"
-            settings.parent.mkdir(parents=True)
-            settings.write_text("".join(f"{k}={v}\n" for k, v in values.items()))
+            gcp = Path(folder) / "cloud" / "gcp"
+            gcp.mkdir(parents=True)
+            text = "".join(f"{k}={v}\n" for k, v in values.items())
+            for name in filter(None, [environment, copy]):
+                (gcp / f"{name}.env").write_text(text)
             return subprocess.run(
                 [
                     "bash",
@@ -225,12 +228,20 @@ class CloudScriptSettingsTests(SimpleTestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn(f"DOESN'T END IN eocalert-{environment}", result.stdout)
 
+    def test_a_copied_settings_file_stops(self) -> None:
+        # Two settings files naming the same project, under any naming.
+        for environment, copy, project in [
+            ("stg", "prd", "town-eocalert-prd"),
+            ("demo-prd", "prd", "town-eocalert-prd"),
+            ("stg", "prd", "qc-town-ops-prod-01"),
+        ]:
+            with self.subTest(environment=environment, project=project):
+                result = self.load(environment, copy=copy, PROJECT=project)
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn(f"{copy}.env also names {project}", result.stderr)
+
     def test_bad_settings_stop_before_anything_changes(self) -> None:
         for environment, changes, message in [
-            # A copied file that still names another install's project.
-            ("stg", {"PROJECT": "town-eocalert-prd"}, "for the prd install"),
-            ("prd", {"PROJECT": "town-eocalert-demo-prd"}, "for the demo-prd install"),
-            ("demo-prd", {"PROJECT": "town-eocalert-prd"}, "to cloud/gcp/prd.env"),
             # A name that doesn't say stg or prd.
             ("demo", {}, "Usage"),
             (
