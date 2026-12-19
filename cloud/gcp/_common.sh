@@ -38,10 +38,12 @@ load_settings() {
     esac
   done
   # The project is best named for EOCAlert and this install, such as
-  # town-eocalert-prd. If not, warn: the file may be a copy pointing at another one.
+  # town-eocalert-prd. Named for another install: a copied file, so stop.
+  # Any other name, such as the municipality's own: warn.
   project_warning=""
   case "$PROJECT" in
     *eocalert-"$environment") ;;
+    *eocalert-*stg | *eocalert-*prd) fail "$PROJECT is named for another install. Check $settings." ;;
     *) project_warning="WARNING: THE PROJECT $PROJECT DOESN'T END IN eocalert-$environment. CHECK THAT $settings NAMES THE RIGHT ONE." ;;
   esac
   [ "$DATABASE" = neon ] || fail "DATABASE in $settings must be neon: Cloud SQL comes later."
@@ -69,8 +71,8 @@ check_tools() {
   [ -n "$account" ] || fail "Sign in first: gcloud auth login"
 }
 
-# Asks before changing anything. A piped "y" answers it too,
-# so a script can approve prd: pipe with care.
+# Asks before changing anything, after any project warning from load_settings.
+# A piped "y" answers it too, so a script can approve prd: pipe with care.
 confirm() {
   local answer=""
   [ -z "$project_warning" ] || printf '%s\n\n' "$project_warning"

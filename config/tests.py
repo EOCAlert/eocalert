@@ -215,12 +215,10 @@ class CloudScriptSettingsTests(SimpleTestCase):
             self.assertNotIn("WARNING", result.stdout)
 
     def test_another_project_name_warns(self) -> None:
+        # Projects named by the municipality's own rules.
         for environment, project in [
-            # A copied file that still names the other environment's project.
-            ("stg", "town-eocalert-prd"),
-            ("prd", "town-eocalert-demo-prd"),
-            # A project named by the municipality's own rules.
             ("prd", "qc-town-ops-prod-01"),
+            ("prd", "town-eocalert-prod"),
         ]:
             with self.subTest(environment=environment, project=project):
                 result = self.load(environment, PROJECT=project)
@@ -229,6 +227,10 @@ class CloudScriptSettingsTests(SimpleTestCase):
 
     def test_bad_settings_stop_before_anything_changes(self) -> None:
         for environment, changes, message in [
+            # A copied file that still names another install's project.
+            ("stg", {"PROJECT": "town-eocalert-prd"}, "another install"),
+            ("prd", {"PROJECT": "town-eocalert-demo-prd"}, "another install"),
+            ("demo-prd", {"PROJECT": "town-eocalert-prd"}, "another install"),
             # A name that doesn't say stg or prd.
             ("demo", {}, "Usage"),
             (
