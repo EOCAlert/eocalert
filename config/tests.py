@@ -206,11 +206,18 @@ class CloudScriptSettingsTests(SimpleTestCase):
         result = self.load("prd")
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_a_named_install_loads(self) -> None:
+        result = self.load("demo-prd", PROJECT="town-eocalert-demo-prd")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_bad_settings_stop_before_anything_changes(self) -> None:
         for environment, changes, message in [
             # A copied file that still names the other environment's project.
             ("stg", {}, "end in -stg"),
             ("prd", {"PROJECT": "town-prd"}, 'contain "eocalert"'),
+            ("demo-prd", {}, "end in -demo-prd"),
+            # A name that doesn't say stg or prd.
+            ("demo", {}, "Usage"),
             (
                 "prd",
                 {"DATABASE_HOST": "ep-example-1-pooler.us-east-1.aws.neon.tech"},

@@ -5,18 +5,21 @@
 
 export DOCKER_CLI_HINTS=false
 
-# Reads cloud/gcp/<environment>.env and checks it, before anything changes.
-#   load_settings <script name> <stg|prd> <settings this script needs>
+# Reads cloud/gcp/<name>.env and checks it, before anything changes. The name is
+# stg, prd, or ends in -stg or -prd, such as demo-prd, which sets the mode.
+#   load_settings <script name> <name> <settings this script needs>
 load_settings() {
   local script="$1" name
   environment="$2"
   shift 2
   case "$environment" in
-    stg | prd) ;;
-    *) fail "Usage: cloud/gcp/$script stg|prd" ;;
+    stg | prd | *-stg | *-prd) ;;
+    *) fail "Usage: cloud/gcp/$script <name>: stg, prd, or a name ending in -stg or -prd" ;;
   esac
+  # stg or prd: the part after the last hyphen.
+  mode="${environment##*-}"
   settings="cloud/gcp/$environment.env"
-  [ -f "$settings" ] || fail "Copy cloud/gcp/$environment.env.example to $settings, and fill it in."
+  [ -f "$settings" ] || fail "Copy cloud/gcp/$mode.env.example to $settings, and fill it in."
   if grep -q $'\r' "$settings"; then
     fail "$settings has Windows line endings: save it with Unix (LF) ones."
   fi
