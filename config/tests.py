@@ -194,7 +194,7 @@ class CloudScriptSettingsTests(SimpleTestCase):
                 [
                     "bash",
                     "-c",
-                    f'. "{self.common}"; load_settings test.sh {environment} && echo "mode=$mode"',
+                    f'. "{self.common}"; load_settings test.sh {environment} && echo "mode=$mode $project_warning"',
                 ],
                 cwd=folder,
                 capture_output=True,
@@ -205,20 +205,30 @@ class CloudScriptSettingsTests(SimpleTestCase):
     def test_good_settings_load(self) -> None:
         result = self.load("prd")
         self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("WARNING", result.stdout)
 
     def test_a_named_install_loads_with_its_mode(self) -> None:
         for name, mode in [("demo-prd", "prd"), ("demo-stg", "stg")]:
             result = self.load(name, PROJECT=f"town-eocalert-{name}")
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn(f"mode={mode}", result.stdout)
+            self.assertNotIn("WARNING", result.stdout)
+
+    def test_another_project_name_warns(self) -> None:
+        for environment, project in [
+            # A copied file that still names the other environment's project.
+            ("stg", "town-eocalert-prd"),
+            ("prd", "town-eocalert-demo-prd"),
+            # A project named by the municipality's own rules.
+            ("prd", "qc-town-ops-prod-01"),
+        ]:
+            with self.subTest(environment=environment, project=project):
+                result = self.load(environment, PROJECT=project)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(f"DOESN'T END IN eocalert-{environment}", result.stdout)
 
     def test_bad_settings_stop_before_anything_changes(self) -> None:
         for environment, changes, message in [
-            # A copied file that still names the other environment's project.
-            ("stg", {}, "end in eocalert-stg"),
-            ("prd", {"PROJECT": "town-prd"}, "end in eocalert-prd"),
-            ("demo-prd", {}, "end in eocalert-demo-prd"),
-            ("prd", {"PROJECT": "town-eocalert-demo-prd"}, "end in eocalert-prd"),
             # A name that doesn't say stg or prd.
             ("demo", {}, "Usage"),
             (

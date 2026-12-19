@@ -37,10 +37,12 @@ load_settings() {
       *'"'* | *\\* | *"'"* | *$'\n'*) fail "$name in $settings can't contain quotes, backslashes or line breaks." ;;
     esac
   done
-  # Named for EOCAlert and this install, so a copied file can't reach the wrong one.
+  # The project is best named for EOCAlert and this install, such as
+  # town-eocalert-prd. If not, warn: the file may be a copy pointing at another one.
+  project_warning=""
   case "$PROJECT" in
     *eocalert-"$environment") ;;
-    *) fail "$PROJECT must end in eocalert-$environment, such as town-eocalert-$environment. Check $settings." ;;
+    *) project_warning="WARNING: THE PROJECT $PROJECT DOESN'T END IN eocalert-$environment. CHECK THAT $settings NAMES THE RIGHT ONE." ;;
   esac
   [ "$DATABASE" = neon ] || fail "DATABASE in $settings must be neon: Cloud SQL comes later."
   case "$DATABASE_HOST" in
@@ -71,6 +73,7 @@ check_tools() {
 # so a script can approve prd: pipe with care.
 confirm() {
   local answer=""
+  [ -z "$project_warning" ] || printf '%s\n\n' "$project_warning"
   printf 'Continue? (y/N) '
   read -r answer || true
   [ "$answer" = y ] || [ "$answer" = Y ] || fail "Stopped. Nothing was changed. (When piping, send y first.)"
