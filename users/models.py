@@ -93,7 +93,7 @@ class User(AbstractUser):
         verbose_name_plural = _("operators")
         ordering = ("email",)
         constraints = (
-            # Jane@Town.ca and jane@town.ca are the same person.
+            # Jane@Municipality.ca and jane@municipality.ca are the same person.
             models.UniqueConstraint(Lower("email"), name="users_user_email_ci_unique"),
         )
 

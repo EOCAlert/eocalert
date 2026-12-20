@@ -173,11 +173,11 @@ class CloudScriptSettingsTests(SimpleTestCase):
 
     common = Path(__file__).resolve().parent.parent / "cloud" / "gcp" / "_common.sh"
     valid: ClassVar[dict[str, str]] = {
-        "PROJECT": "town-eocalert-prd",
+        "PROJECT": "municipality-eocalert-prd",
         "REGION": "us-east4",
         "DATABASE": "neon",
         "DATABASE_HOST": "ep-example-1.us-east-1.aws.neon.tech",
-        "HOST": "eocalert.town.ca",
+        "HOST": "eocalert.municipality.ca",
         "HSTS_SECONDS": "3600",
     }
 
@@ -212,7 +212,7 @@ class CloudScriptSettingsTests(SimpleTestCase):
 
     def test_a_named_install_loads_with_its_mode(self) -> None:
         for name, mode in [("demo-prd", "prd"), ("demo-stg", "stg")]:
-            result = self.load(name, PROJECT=f"town-eocalert-{name}")
+            result = self.load(name, PROJECT=f"municipality-eocalert-{name}")
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn(f"mode={mode}", result.stdout)
             self.assertNotIn("WARNING", result.stdout)
@@ -220,8 +220,8 @@ class CloudScriptSettingsTests(SimpleTestCase):
     def test_another_project_name_warns(self) -> None:
         # Projects named by the municipality's own rules.
         for environment, project in [
-            ("prd", "qc-town-ops-prod-01"),
-            ("prd", "town-eocalert-prod"),
+            ("prd", "qc-municipality-ops-prod-01"),
+            ("prd", "municipality-eocalert-prod"),
         ]:
             with self.subTest(environment=environment, project=project):
                 result = self.load(environment, PROJECT=project)
@@ -231,9 +231,9 @@ class CloudScriptSettingsTests(SimpleTestCase):
     def test_a_copied_settings_file_stops(self) -> None:
         # Two settings files naming the same project, under any naming.
         for environment, copy, project in [
-            ("stg", "prd", "town-eocalert-prd"),
-            ("demo-prd", "prd", "town-eocalert-prd"),
-            ("stg", "prd", "qc-town-ops-prod-01"),
+            ("stg", "prd", "municipality-eocalert-prd"),
+            ("demo-prd", "prd", "municipality-eocalert-prd"),
+            ("stg", "prd", "qc-municipality-ops-prod-01"),
         ]:
             with self.subTest(environment=environment, project=project):
                 result = self.load(environment, copy=copy, PROJECT=project)
@@ -243,8 +243,8 @@ class CloudScriptSettingsTests(SimpleTestCase):
     def test_bad_settings_stop_before_anything_changes(self) -> None:
         for environment, changes, message in [
             # A renamed file that names another install's project.
-            ("stg", {"PROJECT": "town-eocalert-prd"}, "another install"),
-            ("prd", {"PROJECT": "town-eocalert-demo-prd"}, "another install"),
+            ("stg", {"PROJECT": "municipality-eocalert-prd"}, "another install"),
+            ("prd", {"PROJECT": "municipality-eocalert-demo-prd"}, "another install"),
             # A name that doesn't say stg or prd.
             ("demo", {}, "Usage"),
             (
@@ -256,8 +256,8 @@ class CloudScriptSettingsTests(SimpleTestCase):
             # Anything that could let other addresses in.
             ("prd", {"HOST": "*"}, "HOST"),
             ("prd", {"HOST": "a.ca,b.ca"}, "HOST"),
-            ("prd", {"HOST": ".town.ca"}, "HOST"),
-            ("prd", {"HOST": "https://town.ca"}, "HOST"),
+            ("prd", {"HOST": ".municipality.ca"}, "HOST"),
+            ("prd", {"HOST": "https://municipality.ca"}, "HOST"),
             # A quote that stays in the value (the shell keeps an escaped one).
             ("prd", {"TIME_ZONE": 'America/To\\"ronto'}, "quotes"),
         ]:

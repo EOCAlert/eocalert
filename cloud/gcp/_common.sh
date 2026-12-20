@@ -45,7 +45,7 @@ load_settings() {
     fi
   done
   # The project is best named for EOCAlert and this install, such as
-  # town-eocalert-prd. Named for another install: a copied or renamed file, so
+  # municipality-eocalert-prd. Named for another install: a copied or renamed file, so
   # stop. Any other name, such as the municipality's own: warn.
   project_warning=""
   case "$PROJECT" in
