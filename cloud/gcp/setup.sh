@@ -146,6 +146,7 @@ for secret in secret-key database-password; do
     run gcloud secrets add-iam-policy-binding "$secret" --member="serviceAccount:$runner" \
       --role=roles/secretmanager.secretAccessor --format=none "$p" && break
     [ "$attempt" -lt 6 ] || fail "Couldn't give eocalert-run access to $secret: try again later."
+    echo "eocalert-run isn't visible yet, which is normal for a new account. Trying again in 10 seconds."
     sleep 10
   done
 done
