@@ -101,6 +101,13 @@ Everything in `scripts/` runs on your own computer. Scripts in `scripts/shared/`
 | `shell.sh` | Opens a shell in the container | Locally |
 | `list_updates.sh` | Lists available package, uv, and GitHub Actions updates | Locally |
 
+## Maintainer
+
+EOCAlert is maintained by John Borchert (john@johnborchert.com).
+
+To report a security problem, use **Report a vulnerability** in this repository's Security tab, not
+email or a public issue.
+
 ## License
 
 [Apache 2.0](LICENSE)
