@@ -39,6 +39,11 @@ number="$(gcloud projects describe "$PROJECT" --format='value(projectNumber)')" 
 run_host="$service-$number.$REGION.run.app"
 hosts="$run_host${HOST:+,$HOST}"
 origins="https://$run_host${HOST:+,https://$HOST}"
+# gcloud run services describe <service>: fails if it doesn't exist yet, which
+# means this is the first deploy.
+#   "$r" "$p"   the region and project
+first=""
+gcloud run services describe "$service" "$r" "$p" >/dev/null 2>&1 || first=yes
 
 cat <<EOF
 EOCAlert deploy to $PROJECT, in $REGION, as $account
@@ -151,3 +156,4 @@ run gcloud run deploy "$service" --image="$image" --service-account="$runner" \
 run gcloud run services update-traffic "$service" --to-latest --format=none "$r" "$p"
 
 echo "Done: version $version is live at https://${HOST:-$run_host}"
+[ -z "$first" ] || printf '\nFirst deploy: if there is no Django superuser yet, create one with\ncloud/gcp/manage.sh %s createsuperuser\n' "$environment"
