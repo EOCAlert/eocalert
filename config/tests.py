@@ -96,8 +96,6 @@ class CloudSettingsTests(SimpleTestCase):
             "DATABASE_USER": "test",
             "DATABASE_PASSWORD": "test",
             "DATABASE_HOST": "test",
-            "LANGUAGE_CODE": "en-ca",
-            "TIME_ZONE": "America/Toronto",
         }
         environment.pop(without, None)
         environment.update(extra or {})
@@ -259,7 +257,7 @@ class CloudScriptSettingsTests(SimpleTestCase):
             ("prd", {"HOST": ".municipality.ca"}, "HOST"),
             ("prd", {"HOST": "https://municipality.ca"}, "HOST"),
             # A quote that stays in the value (the shell keeps an escaped one).
-            ("prd", {"TIME_ZONE": 'America/To\\"ronto'}, "quotes"),
+            ("prd", {"DATABASE_USER": 'neon\\"db'}, "quotes"),
         ]:
             with self.subTest(environment=environment, changes=changes):
                 result = self.load(environment, **changes)

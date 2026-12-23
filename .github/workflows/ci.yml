@@ -51,8 +51,6 @@ jobs:
       DATABASE_PASSWORD: ci-only
       DATABASE_HOST: localhost
       DATABASE_SSLMODE: disable
-      LANGUAGE_CODE: en-ca
-      TIME_ZONE: America/Toronto
       # Shows ruff's lint and format problems on the PR's lines.
       RUFF_OUTPUT_FORMAT: github
 
