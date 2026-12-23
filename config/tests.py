@@ -160,9 +160,13 @@ class CloudScriptSettingsTests(SimpleTestCase):
     valid: ClassVar[dict[str, str]] = {
         "PROJECT": "municipality-eocalert-prd",
         "REGION": "us-east4",
-        "DATABASE": "neon",
+        "DATABASE_SERVICE": "neon",
         "DATABASE_HOST": "ep-example-1.us-east-1.aws.neon.tech",
+        "DATABASE_USER": "neondb_owner",
         "HOST": "eocalert.municipality.ca",
+        "DOMAIN_ROUTING": "domain_mapping",
+        "MIN_INSTANCES": "0",
+        "MAX_INSTANCES": "2",
     }
 
     def load(
@@ -223,6 +227,12 @@ class CloudScriptSettingsTests(SimpleTestCase):
                 result = self.load(environment, copy=copy, PROJECT=project)
                 self.assertEqual(result.returncode, 1, result.stdout)
                 self.assertIn(f"{copy}.env also names {project}", result.stderr)
+        # A comment after the value doesn't hide the copy.
+        result = self.load(
+            "stg", copy="prd", PROJECT="municipality-eocalert-prd   # main"
+        )
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("prd.env also names municipality-eocalert-prd.", result.stderr)
 
     def test_bad_settings_stop_before_anything_changes(self) -> None:
         for environment, changes, message in [
@@ -236,7 +246,15 @@ class CloudScriptSettingsTests(SimpleTestCase):
                 {"DATABASE_HOST": "ep-example-1-pooler.us-east-1.aws.neon.tech"},
                 "-pooler",
             ),
-            ("prd", {"DATABASE": "cloudsql"}, "must be neon"),
+            # Only the values .env.example lists, and what each needs.
+            ("prd", {"DATABASE_SERVICE": "postgres"}, "must be neon or cloud_sql"),
+            ("prd", {"DATABASE_USER": ""}, "set DATABASE_HOST and DATABASE_USER"),
+            ("prd", {"DOMAIN_ROUTING": "dns"}, "must be domain_mapping or"),
+            ("prd", {"MIN_INSTANCES": "one"}, "whole number"),
+            ("prd", {"MAX_INSTANCES": ""}, "whole number"),
+            # Not built yet.
+            ("prd", {"DATABASE_SERVICE": "cloud_sql"}, "isn't built yet"),
+            ("prd", {"DOMAIN_ROUTING": "load_balancer"}, "isn't built yet"),
             # Anything that could let other addresses in.
             ("prd", {"HOST": "*"}, "HOST"),
             ("prd", {"HOST": "a.ca,b.ca"}, "HOST"),
@@ -264,3 +282,25 @@ class CloudScriptSettingsTests(SimpleTestCase):
             )
         self.assertEqual(result.returncode, 1)
         self.assertIn("Windows line endings", result.stderr)
+
+    def test_the_example_loads_once_filled_in(self) -> None:
+        # cloud/gcp/.env.example, with only what each municipality must add.
+        example = (self.common.parent / ".env.example").read_text()
+        for name, value in [
+            ("PROJECT", "municipality-eocalert-prd"),
+            ("DATABASE_HOST", "ep-example-1.us-east-1.aws.neon.tech"),
+            ("DATABASE_USER", "neondb_owner"),
+        ]:
+            example = example.replace(f"\n{name}=\n", f"\n{name}={value}\n")
+        with tempfile.TemporaryDirectory() as folder:
+            settings = Path(folder) / "cloud" / "gcp" / "prd.env"
+            settings.parent.mkdir(parents=True)
+            settings.write_text(example)
+            result = subprocess.run(
+                ["bash", "-c", f'. "{self.common}"; load_settings test.sh prd'],
+                cwd=folder,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+        self.assertEqual(result.returncode, 0, result.stderr)

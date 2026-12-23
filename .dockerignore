@@ -23,7 +23,7 @@
 **/media
 **/*.sqlite3
 
-# --- Cloud settings: each environment's own values ---
+# --- Cloud settings: each install's own values ---
 cloud/*/*.env
 
 # --- Editor & OS ---

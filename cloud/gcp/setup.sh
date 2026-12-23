@@ -20,7 +20,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 # shellcheck source=cloud/gcp/_common.sh
 . cloud/gcp/_common.sh
-load_settings setup.sh "${1:-}" PROJECT REGION DATABASE
+load_settings setup.sh "${1:-}" PROJECT REGION DATABASE_SERVICE
 check_tools
 
 cat <<EOF
@@ -29,7 +29,7 @@ EOCAlert setup for $PROJECT, in $REGION, as $account
 It will:
   1. turn on Cloud Run, Artifact Registry, Secret Manager and IAM
   2. create image storage named eocalert, keeping only the 10 newest images
-  3. create the secrets secret-key and database-password ($DATABASE)
+  3. create the secrets secret-key and database-password ($DATABASE_SERVICE)
   4. create the account eocalert-run, which can read only those two secrets
 
 It skips what already exists. The only thing it deletes is images older than

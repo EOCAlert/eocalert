@@ -21,7 +21,7 @@ cd "$(dirname "$0")/../.."
 # shellcheck source=cloud/gcp/_common.sh
 . cloud/gcp/_common.sh
 [ "$#" -ge 2 ] || fail "Usage: cloud/gcp/manage.sh <name> <command>, such as: cloud/gcp/manage.sh demo-prd createsuperuser"
-load_settings manage.sh "$1" PROJECT REGION DATABASE
+load_settings manage.sh "$1" PROJECT REGION DATABASE_SERVICE
 shift
 check_tools docker
 
