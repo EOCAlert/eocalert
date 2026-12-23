@@ -69,7 +69,6 @@ TRUSTED_PROXY_COUNT: "1"
 DATABASE_NAME: "eocalert"
 DATABASE_USER: "$DATABASE_USER"
 DATABASE_HOST: "$DATABASE_HOST"
-HSTS_SECONDS: "${HSTS_SECONDS:-3600}"
 EOF
 
 # Each secret's newest version, pinned, so every copy of the service uses the

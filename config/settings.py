@@ -63,16 +63,16 @@ ALLAUTH_TRUSTED_PROXY_COUNT = env_count(
 # HTTPS, in stg and prd. The cloud's proxy handles the encryption and tells
 # Django with X-Forwarded-Proto, so pages and links know they're https. Cookies,
 # including the sign-in, are only ever sent over https, and plain http is sent
-# to https. Browsers are told to keep using https for this address (HSTS), but
-# not for other addresses under the same domain: for HSTS_SECONDS, an hour by
-# default, raised to a year (31536000) once the address is known to work.
+# to https. Browsers are told to keep using https for this address for a year
+# (HSTS), but not for other addresses under the same domain. EOCAlert never
+# serves plain http, so there's no need to start shorter.
 if not DEBUG:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SECURE_SSL_REDIRECT = True
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
     LANGUAGE_COOKIE_SECURE = True
-    SECURE_HSTS_SECONDS = env_count("HSTS_SECONDS", default="3600")
+    SECURE_HSTS_SECONDS = 31536000  # a year
     # Not for every address under the domain (W005), nor on browsers' built-in
     # https-only list (W021): the domain may hold other sites EOCAlert doesn't run.
     SILENCED_SYSTEM_CHECKS = ["security.W005", "security.W021"]

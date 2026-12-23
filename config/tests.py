@@ -127,8 +127,7 @@ class CloudSettingsTests(SimpleTestCase):
                 self.assertTrue(settings["SESSION_COOKIE_SECURE"])
                 self.assertTrue(settings["CSRF_COOKIE_SECURE"])
                 self.assertTrue(settings["LANGUAGE_COOKIE_SECURE"])
-                # An hour until HSTS_SECONDS raises it.
-                self.assertEqual(settings["SECURE_HSTS_SECONDS"], 3600)
+                self.assertEqual(settings["SECURE_HSTS_SECONDS"], 31536000)  # a year
                 # Only the two deliberate ones: any other warning must be fixed.
                 self.assertEqual(
                     settings["SILENCED_SYSTEM_CHECKS"],
@@ -155,16 +154,6 @@ class CloudSettingsTests(SimpleTestCase):
         # A computer doesn't: localhost works without it.
         self.assertTrue(self.settings_for("dev", without="ALLOWED_HOSTS")["DEBUG"])
 
-    def test_hsts_can_be_raised_to_a_year(self) -> None:
-        settings = self.settings_for("prd", extra={"HSTS_SECONDS": "31536000"})
-        self.assertEqual(settings["SECURE_HSTS_SECONDS"], 31536000)
-        for value in ("1h", "-1", "one", "\u0663\u0666\u0660\u0660"):
-            with self.subTest(value=value):
-                result = self.settings_for(
-                    "prd", fails=True, extra={"HSTS_SECONDS": value}
-                )
-                self.assertIn("HSTS_SECONDS", str(result["error"]))
-
 
 class CloudScriptSettingsTests(SimpleTestCase):
     """The checks cloud/gcp/_common.sh makes on a settings file, before anything changes."""
@@ -176,7 +165,6 @@ class CloudScriptSettingsTests(SimpleTestCase):
         "DATABASE": "neon",
         "DATABASE_HOST": "ep-example-1.us-east-1.aws.neon.tech",
         "HOST": "eocalert.municipality.ca",
-        "HSTS_SECONDS": "3600",
     }
 
     def load(
