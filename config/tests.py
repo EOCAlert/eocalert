@@ -276,3 +276,25 @@ class CloudScriptSettingsTests(SimpleTestCase):
             )
         self.assertEqual(result.returncode, 1)
         self.assertIn("Windows line endings", result.stderr)
+
+    def test_the_example_loads_once_filled_in(self) -> None:
+        # cloud/gcp/.env.example, with only what each municipality must add.
+        example = (self.common.parent / ".env.example").read_text()
+        for name, value in [
+            ("PROJECT", "municipality-eocalert-prd"),
+            ("DATABASE_HOST", "ep-example-1.us-east-1.aws.neon.tech"),
+            ("DATABASE_USER", "neondb_owner"),
+        ]:
+            example = example.replace(f"\n{name}=\n", f"\n{name}={value}\n")
+        with tempfile.TemporaryDirectory() as folder:
+            settings = Path(folder) / "cloud" / "gcp" / "prd.env"
+            settings.parent.mkdir(parents=True)
+            settings.write_text(example)
+            result = subprocess.run(
+                ["bash", "-c", f'. "{self.common}"; load_settings test.sh prd'],
+                cwd=folder,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+        self.assertEqual(result.returncode, 0, result.stderr)
