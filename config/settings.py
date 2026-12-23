@@ -208,9 +208,9 @@ CACHES = {
 
 # --- Language and time -------------------------------------------------------
 
-# The website's language when an operator's browser asks for one EOCAlert doesn't
-# offer; each operator can still choose their own. Fixed for now, like TIME_ZONE:
-# both will move to the municipality's own record in the database.
+# The language EOCAlert falls back to: for a browser asking for one it doesn't
+# offer, and for work outside a web page (commands, emails). Fixed for now, like
+# TIME_ZONE: both will move to the municipality's own record in the database.
 LANGUAGE_CODE = "en-ca"
 LANGUAGES = [
     ("fr-ca", "Français"),
