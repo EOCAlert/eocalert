@@ -68,7 +68,6 @@ class CloudSettingsTests(SimpleTestCase):
         app_env: str,
         without: str = "",
         fails: bool = False,
-        extra: dict[str, str] | None = None,
     ) -> dict[str, object]:
         names = [
             "DEBUG",
@@ -98,7 +97,6 @@ class CloudSettingsTests(SimpleTestCase):
             "DATABASE_HOST": "test",
         }
         environment.pop(without, None)
-        environment.update(extra or {})
         result = subprocess.run(
             [sys.executable, "-c", code],
             env=environment,

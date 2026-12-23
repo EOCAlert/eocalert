@@ -64,8 +64,9 @@ ALLAUTH_TRUSTED_PROXY_COUNT = env_count(
 # Django with X-Forwarded-Proto, so pages and links know they're https. Cookies,
 # including the sign-in, are only ever sent over https, and plain http is sent
 # to https. Browsers are told to keep using https for this address for a year
-# (HSTS), but not for other addresses under the same domain. EOCAlert never
-# serves plain http, so there's no need to start shorter.
+# (HSTS), but not for other addresses under the same domain. Browsers only
+# accept it over working https, and it covers only this address, so there's
+# no need to start shorter.
 if not DEBUG:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SECURE_SSL_REDIRECT = True
