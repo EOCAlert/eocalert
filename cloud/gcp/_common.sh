@@ -38,9 +38,9 @@ load_settings() {
     esac
   done
   # Another settings file naming the same project: one is likely a copy.
-  # (Plain PROJECT=value lines, as in the examples.)
+  # (PROJECT=value lines, as in .env.example, even with a comment after the value.)
   for other in cloud/gcp/*.env; do
-    if [ "$other" != "$settings" ] && grep -qxF "PROJECT=$PROJECT" "$other"; then
+    if [ "$other" != "$settings" ] && grep -qE "^PROJECT=$PROJECT([[:space:]]|$)" "$other"; then
       fail "$other also names $PROJECT. If $settings is a copy of it, change its PROJECT."
     fi
   done

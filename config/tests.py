@@ -227,6 +227,12 @@ class CloudScriptSettingsTests(SimpleTestCase):
                 result = self.load(environment, copy=copy, PROJECT=project)
                 self.assertEqual(result.returncode, 1, result.stdout)
                 self.assertIn(f"{copy}.env also names {project}", result.stderr)
+        # A comment after the value doesn't hide the copy.
+        result = self.load(
+            "stg", copy="prd", PROJECT="municipality-eocalert-prd   # main"
+        )
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("prd.env also names municipality-eocalert-prd.", result.stderr)
 
     def test_bad_settings_stop_before_anything_changes(self) -> None:
         for environment, changes, message in [
