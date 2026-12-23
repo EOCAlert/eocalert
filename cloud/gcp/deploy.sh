@@ -18,8 +18,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 # shellcheck source=cloud/gcp/_common.sh
 . cloud/gcp/_common.sh
-load_settings deploy.sh "${1:-}" PROJECT REGION DATABASE DATABASE_HOST DATABASE_USER \
-  LANGUAGE_CODE TIME_ZONE
+load_settings deploy.sh "${1:-}" PROJECT REGION DATABASE DATABASE_HOST DATABASE_USER
 check_tools docker
 
 service=eocalert
@@ -70,8 +69,6 @@ TRUSTED_PROXY_COUNT: "1"
 DATABASE_NAME: "eocalert"
 DATABASE_USER: "$DATABASE_USER"
 DATABASE_HOST: "$DATABASE_HOST"
-LANGUAGE_CODE: "$LANGUAGE_CODE"
-TIME_ZONE: "$TIME_ZONE"
 HSTS_SECONDS: "${HSTS_SECONDS:-3600}"
 EOF
 

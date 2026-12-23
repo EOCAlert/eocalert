@@ -208,21 +208,18 @@ CACHES = {
 
 # --- Language and time -------------------------------------------------------
 
-# The municipality's default language; each operator can still use their own.
-LANGUAGE_CODE = env("LANGUAGE_CODE")
+# The language EOCAlert falls back to: for a browser asking for one it doesn't
+# offer, and for work outside a web page (commands, emails). Fixed for now, like
+# TIME_ZONE: both will move to the municipality's own record in the database.
+LANGUAGE_CODE = "en-ca"
 LANGUAGES = [
     ("fr-ca", "Français"),
     ("en-ca", "English"),
 ]
-if LANGUAGE_CODE not in dict(LANGUAGES):
-    raise ImproperlyConfigured(
-        f"LANGUAGE_CODE must be one of {', '.join(dict(LANGUAGES))} "
-        f"(got {LANGUAGE_CODE!r})."
-    )
 LOCALE_PATHS = [BASE_DIR / "locale"]  # EOCAlert's translation files
 USE_I18N = True
 
-TIME_ZONE = env("TIME_ZONE")  # the municipality's zone, e.g. America/Toronto
+TIME_ZONE = "America/Toronto"  # Eastern time, which includes Montréal; fixed for now
 USE_TZ = True  # store UTC in the database; show local time
 
 
