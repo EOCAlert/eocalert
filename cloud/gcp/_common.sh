@@ -19,12 +19,12 @@ load_settings() {
   # stg or prd: the part after the last hyphen.
   mode="${environment##*-}"
   settings="cloud/gcp/$environment.env"
-  [ -f "$settings" ] || fail "Copy cloud/gcp/$mode.env.example to $settings, and fill it in."
+  [ -f "$settings" ] || fail "Copy cloud/gcp/.env.example to $settings, and fill it in."
   if grep -q $'\r' "$settings"; then
     fail "$settings has Windows line endings: save it with Unix (LF) ones."
   fi
-  PROJECT="" REGION="" DATABASE="" DATABASE_HOST="" DATABASE_USER=""
-  HOST=""
+  PROJECT="" REGION="" DATABASE_SERVICE="" DATABASE_HOST="" DATABASE_USER=""
+  DATABASE_TIER="" HOST="" DOMAIN_ROUTING="" MIN_INSTANCES="" MAX_INSTANCES=""
   # shellcheck source=/dev/null
   . "$settings"
 
@@ -32,7 +32,7 @@ load_settings() {
     [ -n "${!name}" ] || fail "Set $name in $settings."
   done
   # The values go into commands and Cloud Run's settings file, which these break.
-  for name in PROJECT REGION DATABASE DATABASE_HOST DATABASE_USER HOST; do
+  for name in PROJECT REGION DATABASE_SERVICE DATABASE_HOST DATABASE_USER DATABASE_TIER HOST DOMAIN_ROUTING; do
     case "${!name}" in
       *'"'* | *\\* | *"'"* | *$'\n'*) fail "$name in $settings can't contain quotes, backslashes or line breaks." ;;
     esac
@@ -53,7 +53,23 @@ load_settings() {
     *eocalert-*stg | *eocalert-*prd) fail "$PROJECT is named for another install. Check $settings." ;;
     *) project_warning="WARNING: THE PROJECT $PROJECT DOESN'T END IN eocalert-$environment. CHECK THAT $settings NAMES THE RIGHT ONE." ;;
   esac
-  [ "$DATABASE" = neon ] || fail "DATABASE in $settings must be neon: Cloud SQL comes later."
+  # The choices, each one of the values listed in .env.example.
+  case "$DATABASE_SERVICE" in
+    neon) [ -n "$DATABASE_HOST" ] && [ -n "$DATABASE_USER" ] ||
+      fail "With neon, set DATABASE_HOST and DATABASE_USER in $settings." ;;
+    cloud_sql) fail "DATABASE_SERVICE=cloud_sql isn't built yet: use neon for now." ;;
+    *) fail "DATABASE_SERVICE in $settings must be neon or cloud_sql." ;;
+  esac
+  case "$DOMAIN_ROUTING" in
+    domain_mapping) ;;
+    load_balancer) fail "DOMAIN_ROUTING=load_balancer isn't built yet: use domain_mapping for now." ;;
+    *) fail "DOMAIN_ROUTING in $settings must be domain_mapping or load_balancer." ;;
+  esac
+  for name in MIN_INSTANCES MAX_INSTANCES; do
+    case "${!name}" in
+      '' | *[!0-9]*) fail "$name in $settings must be a whole number, ex. 0 or 2." ;;
+    esac
+  done
   case "$DATABASE_HOST" in
     *-pooler*) fail "DATABASE_HOST in $settings must be Neon's direct address, without -pooler." ;;
   esac

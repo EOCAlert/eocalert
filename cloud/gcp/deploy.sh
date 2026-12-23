@@ -18,7 +18,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 # shellcheck source=cloud/gcp/_common.sh
 . cloud/gcp/_common.sh
-load_settings deploy.sh "${1:-}" PROJECT REGION DATABASE DATABASE_HOST DATABASE_USER
+load_settings deploy.sh "${1:-}" PROJECT REGION DATABASE_SERVICE
 check_tools docker
 
 service=eocalert
@@ -133,15 +133,15 @@ step "Starting version $version"
 #   --env-vars-file          the settings, from the file above
 #   --set-secrets            the secrets, from Secret Manager
 #   --no-invoker-iam-check   public, since EOCAlert does its own sign-in
-#   --min-instances=0        scale to zero when unused, so it costs nothing then
-#   --max-instances=2        at most 2 copies, to cap the cost
+#   --min-instances          the fewest copies: 0 scales to zero when unused
+#   --max-instances          the most copies, to cap the cost
 #   --cpu=1                  one processor per copy
 #   --memory=512Mi           memory per copy
 #   --cpu-boost              more processor while starting, so it starts faster
 #   "$r" "$p"                the region and project
 run gcloud run deploy "$service" --image="$image" --service-account="$runner" \
   --env-vars-file="$settings_file" --set-secrets="$secrets" \
-  --no-invoker-iam-check --min-instances=0 --max-instances=2 \
+  --no-invoker-iam-check --min-instances="$MIN_INSTANCES" --max-instances="$MAX_INSTANCES" \
   --cpu=1 --memory=512Mi --cpu-boost "$r" "$p" ||
   fail "The migrations were applied, but the new version didn't start: the previous one still serves."
 # gcloud run services update-traffic <service>: all traffic to the new version,

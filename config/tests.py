@@ -160,9 +160,13 @@ class CloudScriptSettingsTests(SimpleTestCase):
     valid: ClassVar[dict[str, str]] = {
         "PROJECT": "municipality-eocalert-prd",
         "REGION": "us-east4",
-        "DATABASE": "neon",
+        "DATABASE_SERVICE": "neon",
         "DATABASE_HOST": "ep-example-1.us-east-1.aws.neon.tech",
+        "DATABASE_USER": "neondb_owner",
         "HOST": "eocalert.municipality.ca",
+        "DOMAIN_ROUTING": "domain_mapping",
+        "MIN_INSTANCES": "0",
+        "MAX_INSTANCES": "2",
     }
 
     def load(
@@ -236,7 +240,15 @@ class CloudScriptSettingsTests(SimpleTestCase):
                 {"DATABASE_HOST": "ep-example-1-pooler.us-east-1.aws.neon.tech"},
                 "-pooler",
             ),
-            ("prd", {"DATABASE": "cloudsql"}, "must be neon"),
+            # Only the values .env.example lists, and what each needs.
+            ("prd", {"DATABASE_SERVICE": "postgres"}, "must be neon or cloud_sql"),
+            ("prd", {"DATABASE_USER": ""}, "set DATABASE_HOST and DATABASE_USER"),
+            ("prd", {"DOMAIN_ROUTING": "dns"}, "must be domain_mapping or"),
+            ("prd", {"MIN_INSTANCES": "one"}, "whole number"),
+            ("prd", {"MAX_INSTANCES": ""}, "whole number"),
+            # Not built yet.
+            ("prd", {"DATABASE_SERVICE": "cloud_sql"}, "isn't built yet"),
+            ("prd", {"DOMAIN_ROUTING": "load_balancer"}, "isn't built yet"),
             # Anything that could let other addresses in.
             ("prd", {"HOST": "*"}, "HOST"),
             ("prd", {"HOST": "a.ca,b.ca"}, "HOST"),
