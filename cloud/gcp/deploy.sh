@@ -25,8 +25,6 @@ check_tools
 service=eocalert
 job=eocalert-migrate
 version="$(date -u +%Y%m%d-%H%M%S)-$(git rev-parse --short HEAD)"
-branch="$(git branch --show-current)"
-changes="$(git status --porcelain)"
 [ -z "$changes" ] || version="$version-dirty"
 image="$REGION-docker.pkg.dev/$PROJECT/eocalert/eocalert:$version"
 
@@ -67,10 +65,6 @@ It will:
   3. if they succeed, start the new version at https://${HOST:-$run_host}
 
 EOF
-[ "$branch" = main ] || printf 'WARNING: DEPLOYING FROM BRANCH %s, NOT MAIN.\n\n' "${branch:-(none)}"
-# Untracked files that .gitignore doesn't list are uploaded too, and kept for 30 days:
-# keep database dumps and exports out of this folder.
-[ -z "$changes" ] || printf "WARNING: THIS FOLDER HAS UNCOMMITTED CHANGES. THEY'LL BE DEPLOYED TOO.\n\n"
 [ "$DOMAIN_ROUTING" != load_balancer ] || printf 'WARNING: NO LOAD BALANCER YET (load_balancer.sh), SO USE https://%s UNTIL THEN.\n\n' "$run_host"
 confirm
 
@@ -115,7 +109,9 @@ step "Building version $version on Cloud Build"
 echo "This takes a few minutes. The build's lines show here as it runs."
 
 # gcloud builds submit: upload this folder (without what .gitignore lists) and build
-# the image on Google's servers, from the Dockerfile, then store it.
+# the image on Google's servers, from the Dockerfile, then store it. Untracked files
+# that .gitignore doesn't list are uploaded too, and kept for 30 days: keep database
+# dumps and exports out of this folder.
 #   --tag                       the image's name and version
 #   --region                    build in the region, next to the images
 #   --service-account           build as eocalert-build, which setup.sh made

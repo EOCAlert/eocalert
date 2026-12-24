@@ -106,6 +106,11 @@ load_settings() {
   builds="$PROJECT-builds"
   runner="eocalert-run@$PROJECT.iam.gserviceaccount.com"
   builder="eocalert-build@$PROJECT.iam.gserviceaccount.com"
+
+  # This folder's git state, shown by confirm: a branch's scripts, or uncommitted
+  # changes, would be used before they're merged. (Outside a git folder: no branch.)
+  branch="$(git branch --show-current 2>/dev/null)" || true
+  changes="$(git status --porcelain 2>/dev/null)" || true
 }
 
 # Checks the tools, and sets account to whoever is signed in.
@@ -123,11 +128,14 @@ check_tools() {
     fail "Your gcloud sign-in has expired: run gcloud auth login, then run this again."
 }
 
-# Asks before changing anything, after any project warning from load_settings.
+# Asks before changing anything, after any warnings from load_settings: the
+# project's name, and this folder's branch and uncommitted changes.
 # A piped "y" answers it too, so a script can approve prd: pipe with care.
 confirm() {
   local answer=""
   [ -z "$project_warning" ] || printf '%s\n\n' "$project_warning"
+  [ "$branch" = main ] || printf 'WARNING: RUNNING FROM BRANCH %s, NOT MAIN.\n\n' "${branch:-(none)}"
+  [ -z "$changes" ] || printf "WARNING: THIS FOLDER HAS UNCOMMITTED CHANGES. THEY'LL BE USED.\n\n"
   printf 'Continue? (y/N) '
   read -r answer || true
   [ "$answer" = y ] || [ "$answer" = Y ] || fail "Stopped. Nothing was changed. (When piping, send y first.)"
