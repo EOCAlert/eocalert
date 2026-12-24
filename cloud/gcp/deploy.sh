@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Send a new version of EOCAlert to one environment on Google Cloud: build the
 # image, run the migrations, then start the new version.
-#   cloud/gcp/deploy.sh stg     try it on staging first
-#   cloud/gcp/deploy.sh prd
-#   cloud/gcp/deploy.sh demo-prd  another install, from demo-prd.env
-# Reads cloud/gcp/<name>.env. Needs gcloud, signed in, and Docker running.
-# Run setup.sh once before the first deploy.
+#   cloud/gcp/deploy.sh stg        # try it on staging first (using stg.env)
+#   cloud/gcp/deploy.sh prd        # then production (using prd.env)
+#   cloud/gcp/deploy.sh demo-prd   # another install (using demo-prd.env)
+# Reads cloud/gcp/<name>.env. Needs gcloud, signed in: the image is built on
+# Cloud Build, not on this computer. Run setup.sh once before the first deploy.
 #
 # Never run two deploys to the same environment at once: they share one
 # migration job, and the older code could end up on the newer database.
@@ -16,28 +16,28 @@
 #   -o pipefail   a pipeline fails if any command in it fails
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+
 # shellcheck source=cloud/gcp/_common.sh
 . cloud/gcp/_common.sh
 load_settings deploy.sh "${1:-}" PROJECT REGION DATABASE_SERVICE
-check_tools docker
+check_tools
 
 service=eocalert
 job=eocalert-migrate
-runner="eocalert-run@$PROJECT.iam.gserviceaccount.com"
-registry="$REGION-docker.pkg.dev"
 version="$(date -u +%Y%m%d-%H%M%S)-$(git rev-parse --short HEAD)"
-branch="$(git branch --show-current)"
-changes="$(git status --porcelain)"
 [ -z "$changes" ] || version="$version-dirty"
-image="$registry/$PROJECT/eocalert/eocalert:$version"
+image="$REGION-docker.pkg.dev/$PROJECT/eocalert/eocalert:$version"
+
 # gcloud projects describe <project>: the project's details.
 #   --format='value(projectNumber)'   print only its number
 number="$(gcloud projects describe "$PROJECT" --format='value(projectNumber)')" ||
   fail "Couldn't read $PROJECT: check the project ID in $settings."
+
 # Cloud Run's own address, known before the first deploy.
 run_host="$service-$number.$REGION.run.app"
 hosts="$run_host${HOST:+,$HOST}"
 origins="https://$run_host${HOST:+,https://$HOST}"
+
 # With Cloud SQL, Cloud Run attaches the instance and reaches it through a local
 # socket under /cloudsql, as the user setup.sh made. With Neon, sql stays empty.
 database="$DATABASE_HOST"
@@ -49,6 +49,7 @@ if [ "$DATABASE_SERVICE" = cloud_sql ]; then
   database="the Cloud SQL instance eocalert"
   sql="--set-cloudsql-instances=$connection"
 fi
+
 # gcloud run services describe <service>: fails if it doesn't exist yet, which
 # means this is the first deploy.
 #   "$r" "$p"   the region and project
@@ -59,20 +60,21 @@ cat <<EOF
 EOCAlert deploy to $PROJECT, in $REGION, as $account
 
 It will:
-  1. build the image from this folder, on branch ${branch:-(none)}, as version $version, and upload it
+  1. upload this folder, on branch ${branch:-(none)}, and build it on Cloud Build as version $version
   2. run the migrations on the $environment database ($database)
   3. if they succeed, start the new version at https://${HOST:-$run_host}
 
 EOF
-[ "$branch" = main ] || printf 'WARNING: DEPLOYING FROM BRANCH %s, NOT MAIN.\n\n' "${branch:-(none)}"
-[ -z "$changes" ] || printf "WARNING: THIS FOLDER HAS UNCOMMITTED CHANGES. THEY'LL BE DEPLOYED TOO.\n\n"
 [ "$DOMAIN_ROUTING" != load_balancer ] || printf 'WARNING: NO LOAD BALANCER YET (load_balancer.sh), SO USE https://%s UNTIL THEN.\n\n' "$run_host"
 confirm
 
 # The app's settings, the same for the migrations and the service. The secrets come
 # from Secret Manager instead. A file, because some values contain commas.
 settings_file="$(mktemp)"
+
+# trap: delete the file however the script ends, even after Ctrl-C.
 trap 'rm -f "$settings_file"' EXIT
+
 cat >"$settings_file" <<EOF
 APP_ENV: "$mode"
 ALLOWED_HOSTS: "$hosts"
@@ -95,26 +97,34 @@ newest() {
   gcloud secrets versions list "$1" --filter=state:ENABLED --sort-by=~createTime \
     --limit=1 --format='value(name.basename())' "$p"
 }
+
 key_version="$(newest secret-key)"
 password_version="$(newest database-password)"
 [ -n "$key_version" ] && [ -n "$password_version" ] ||
   fail "Couldn't find the secrets: run cloud/gcp/setup.sh $environment, or add a version in Secret Manager."
+
 secrets="SECRET_KEY=secret-key:$key_version,DATABASE_PASSWORD=database-password:$password_version"
 
-step "Building version $version for Google's servers, and uploading it"
-echo "On an Apple Mac this can take 5 to 15 minutes."
-# gcloud auth configure-docker <registry>: let Docker upload with your gcloud sign-in.
-#   --quiet   don't ask to confirm
-run gcloud auth configure-docker "$registry" --quiet
-# docker buildx build: build the image, and upload it.
-#   --platform linux/amd64   for Google's servers, which use Intel or AMD chips, not Apple's
-#   --provenance=false       no build record attached, so each upload counts as one image in the cleanup policy
-#   --sbom=false             no package list attached, for the same reason
-#   --tag                    the image's name and version
-#   --push                   upload it once built
-#   .                        build from this folder
-run docker buildx build --platform linux/amd64 --provenance=false --sbom=false \
-  --tag "$image" --push .
+step "Building version $version on Cloud Build"
+echo "This takes a few minutes. The build's lines show here as it runs."
+
+# gcloud builds submit: upload this folder (without what .gitignore lists) and build
+# the image on Google's servers, with the steps in cloudbuild.yaml. Untracked files
+# that .gitignore doesn't list are uploaded too, and kept for 30 days: keep database
+# dumps and exports out of this folder. Deploying needs Service Account User on
+# eocalert-build (project owners have it).
+#   --config                    the steps: build with BuildKit, then store the image
+#   --substitutions             the image's name and version, as _IMAGE
+#   --region                    build in the region, next to the images
+#   --service-account           build as eocalert-build, which setup.sh made
+#   --gcs-source-staging-dir    upload the code to the build storage
+#   --gcs-log-dir               keep the build logs there too
+#   "$p"                        the project
+#   .                           build from this folder
+run gcloud builds submit --config=cloud/gcp/cloudbuild.yaml --substitutions=_IMAGE="$image" --region="$REGION" \
+  --service-account="projects/$PROJECT/serviceAccounts/$builder" \
+  --gcs-source-staging-dir="gs://$builds/source" --gcs-log-dir="gs://$builds/logs" "$p" . ||
+  fail "The build failed, so the app wasn't changed. If setup.sh hasn't been run since Cloud Build was added, run it first."
 
 step "Running the migrations"
 # gcloud run jobs deploy <job>: create or update the migration job.
@@ -133,6 +143,7 @@ run gcloud run jobs deploy "$job" --image="$image" --service-account="$runner" \
   --env-vars-file="$settings_file" --set-secrets="$secrets" ${sql:+"$sql"} \
   --command=python --args=manage.py,migrate,--noinput \
   --tasks=1 --max-retries=0 --task-timeout=10m "$r" "$p"
+
 # gcloud run jobs execute <job>: run the migrations now.
 #   --wait      until they finish, and fail if they fail
 #   "$r" "$p"   the region and project
@@ -158,6 +169,7 @@ run gcloud run deploy "$service" --image="$image" --service-account="$runner" \
   --no-invoker-iam-check --min-instances="$MIN_INSTANCES" --max-instances="$MAX_INSTANCES" \
   --cpu=1 --memory=512Mi --cpu-boost "$r" "$p" ||
   fail "The migrations were applied, but the new version didn't start: the previous one still serves."
+
 # gcloud run services update-traffic <service>: all traffic to the new version,
 # even after a rollback.
 #   --to-latest     the newest version
