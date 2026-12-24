@@ -27,8 +27,9 @@ load_settings setup.sh "${1:-}" PROJECT REGION DATABASE_SERVICE
 check_tools
 
 if [ "$DATABASE_SERVICE" = cloud_sql ]; then
-  database_plan="  3. create the Cloud SQL instance eocalert (Postgres 18, $DATABASE_TIER), its
-     eocalert database and user, and the secrets secret-key and database-password
+  database_plan="  3. turn on Cloud SQL Admin, create the Cloud SQL instance eocalert (Postgres 18,
+     $DATABASE_TIER), its eocalert database and user, and the secrets secret-key
+     and database-password
   4. create the account eocalert-run, which can read only those two secrets and
      connect to Cloud SQL"
 else
@@ -132,7 +133,7 @@ if [ "$DATABASE_SERVICE" = cloud_sql ]; then
   if gcloud sql instances describe eocalert "$p" >/dev/null 2>&1; then
     already
   else
-    echo "Creating the instance takes 5 to 10 minutes."
+    echo "Creating the instance takes 5 to 10 minutes. If gcloud stops waiting, run this again in a few minutes."
     # gcloud sql instances create eocalert: the Postgres server.
     #   --database-version=POSTGRES_18   the same Postgres as on your computer
     #   --edition=enterprise             the edition that offers the small tiers
@@ -140,10 +141,11 @@ if [ "$DATABASE_SERVICE" = cloud_sql ]; then
     #   --region                         the region, next to Cloud Run
     #   --storage-size=10                10 GB, the smallest; it grows by itself if needed
     #   --backup-start-time=07:00        a backup every night at 07:00 UTC (2 or 3 a.m. Eastern)
+    #   --deletion-protection            it can't be deleted until this is turned off
     #   "$p"                             the project
     run gcloud sql instances create eocalert --database-version=POSTGRES_18 \
       --edition=enterprise --tier="$DATABASE_TIER" --region="$REGION" \
-      --storage-size=10 --backup-start-time=07:00 "$p"
+      --storage-size=10 --backup-start-time=07:00 --deletion-protection "$p"
   fi
 
   step "Database: eocalert, in the instance"
@@ -175,12 +177,24 @@ if [ "$DATABASE_SERVICE" = cloud_sql ]; then
     # The password goes to gcloud in a private temporary file, never on the command line.
     flags="$(umask 077 && mktemp)"
     printf -- "--password: '%s'\n" "$password" >"$flags"
-    # gcloud sql users create eocalert: the user EOCAlert signs in as.
+    # gcloud sql users list: the instance's users, to see whether eocalert exists
+    # (from an earlier run that stopped before storing the secret).
+    #   --instance                 the instance
+    #   --filter=name=eocalert     only that user
+    #   --format='value(name)'     print only its name
+    #   "$p"                       the project
+    if [ -z "$(gcloud sql users list --instance=eocalert --filter=name=eocalert \
+      --format='value(name)' "$p")" ]; then
+      action=create
+    else
+      action=set-password
+    fi
+    # gcloud sql users create (or set-password) eocalert: the user EOCAlert signs in as.
     #   --instance     the instance it belongs to
     #   --flags-file   read the password from the file above
     #   "$p"           the project
-    run gcloud sql users create eocalert --instance=eocalert --flags-file="$flags" "$p" ||
-      { rm -f "$flags"; fail "Couldn't create the user eocalert. Nothing was stored."; }
+    run gcloud sql users "$action" eocalert --instance=eocalert --flags-file="$flags" "$p" ||
+      { rm -f "$flags"; fail "Couldn't $action the user eocalert. Nothing was stored."; }
     rm -f "$flags"
     printf %s "$password" | store_secret database-password
     unset password
