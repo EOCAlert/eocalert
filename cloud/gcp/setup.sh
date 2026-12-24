@@ -314,6 +314,15 @@ make_account eocalert-build
 retry gcloud storage buckets add-iam-policy-binding "gs://$builds" --member="serviceAccount:$builder" \
   --role=roles/storage.objectUser --format=none "$p"
 
+# gcloud storage buckets add-iam-policy-binding <bucket>: see the build storage's
+# settings, which Cloud Build checks before it starts.
+#   --member        the account: eocalert-build
+#   --role          bucketViewer: see the bucket's settings, not change them
+#   --format=none   print nothing when it works
+#   "$p"            the project
+retry gcloud storage buckets add-iam-policy-binding "gs://$builds" --member="serviceAccount:$builder" \
+  --role=roles/storage.bucketViewer --format=none "$p"
+
 # gcloud artifacts repositories add-iam-policy-binding eocalert: add images to the
 # image storage only.
 #   --location      the region it's in
