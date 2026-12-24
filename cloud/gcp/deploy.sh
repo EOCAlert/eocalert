@@ -109,17 +109,18 @@ step "Building version $version on Cloud Build"
 echo "This takes a few minutes. The build's lines show here as it runs."
 
 # gcloud builds submit: upload this folder (without what .gitignore lists) and build
-# the image on Google's servers, from the Dockerfile, then store it. Untracked files
+# the image on Google's servers, with the steps in cloudbuild.yaml. Untracked files
 # that .gitignore doesn't list are uploaded too, and kept for 30 days: keep database
 # dumps and exports out of this folder.
-#   --tag                       the image's name and version
+#   --config                    the steps: build with BuildKit, then store the image
+#   --substitutions             the image's name and version, as _IMAGE
 #   --region                    build in the region, next to the images
 #   --service-account           build as eocalert-build, which setup.sh made
 #   --gcs-source-staging-dir    upload the code to the build storage
 #   --gcs-log-dir               keep the build logs there too
 #   "$p"                        the project
 #   .                           build from this folder
-run gcloud builds submit --tag="$image" --region="$REGION" \
+run gcloud builds submit --config=cloud/gcp/cloudbuild.yaml --substitutions=_IMAGE="$image" --region="$REGION" \
   --service-account="projects/$PROJECT/serviceAccounts/$builder" \
   --gcs-source-staging-dir="gs://$builds/source" --gcs-log-dir="gs://$builds/logs" "$p" . ||
   fail "The build failed, so the app wasn't changed. If setup.sh hasn't been run since Cloud Build was added, run it first."

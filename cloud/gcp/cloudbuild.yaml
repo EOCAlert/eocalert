@@ -1,0 +1,6 @@
+# Cloud Build's steps for deploy.sh: build the image with BuildKit, which the
+# Dockerfile needs, then store it. deploy.sh passes the image's name as _IMAGE.
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args: [buildx, build, --tag, $_IMAGE, .]
+images: [$_IMAGE]
