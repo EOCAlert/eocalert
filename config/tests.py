@@ -265,29 +265,24 @@ class CloudScriptSettingsTests(SimpleTestCase):
                 self.assertEqual(result.returncode, 1, result.stdout)
                 self.assertIn(message, result.stderr)
 
-    def test_only_setup_uses_cloud_sql_so_far(self) -> None:
-        cloud_sql = {"DATABASE_SERVICE": "cloud_sql", "DATABASE_TIER": "db-f1-micro"}
-        result = self.load("prd", script="setup.sh", **cloud_sql)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        for script in ("deploy.sh", "manage.sh"):
+    def test_only_manage_refuses_cloud_sql_so_far(self) -> None:
+        standard = {
+            "DATABASE_SERVICE": "cloud_sql",
+            "DATABASE_TIER": "db-f1-micro",
+            "DOMAIN_ROUTING": "load_balancer",
+        }
+        for script in ("setup.sh", "deploy.sh"):
             with self.subTest(script=script):
-                result = self.load("prd", script=script, **cloud_sql)
-                self.assertEqual(result.returncode, 1, result.stdout)
-                self.assertIn(f"isn't built yet for {script}", result.stderr)
+                result = self.load("prd", script=script, **standard)
+                self.assertEqual(result.returncode, 0, result.stderr)
+        result = self.load("prd", script="manage.sh", **standard)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("isn't built yet for manage.sh", result.stderr)
         result = self.load(
             "prd", script="setup.sh", DATABASE_SERVICE="cloud_sql", DATABASE_TIER=""
         )
         self.assertEqual(result.returncode, 1, result.stdout)
         self.assertIn("set DATABASE_TIER", result.stderr)
-
-    def test_only_deploy_refuses_the_load_balancer_so_far(self) -> None:
-        for script in ("setup.sh", "manage.sh"):
-            with self.subTest(script=script):
-                result = self.load("prd", script=script, DOMAIN_ROUTING="load_balancer")
-                self.assertEqual(result.returncode, 0, result.stderr)
-        result = self.load("prd", script="deploy.sh", DOMAIN_ROUTING="load_balancer")
-        self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertIn("isn't built yet for deploy.sh", result.stderr)
 
     def test_windows_line_endings_are_refused(self) -> None:
         with tempfile.TemporaryDirectory() as folder:

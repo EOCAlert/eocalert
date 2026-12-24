@@ -142,10 +142,12 @@ if [ "$DATABASE_SERVICE" = cloud_sql ]; then
     #   --storage-size=10                10 GB, the smallest; it grows by itself if needed
     #   --backup-start-time=07:00        a backup every night at 07:00 UTC (2 or 3 a.m. Eastern)
     #   --deletion-protection            it can't be deleted until this is turned off
+    #   --ssl-mode=ENCRYPTED_ONLY        refuse unencrypted connections (Cloud Run's are encrypted)
     #   "$p"                             the project
     run gcloud sql instances create eocalert --database-version=POSTGRES_18 \
       --edition=enterprise --tier="$DATABASE_TIER" --region="$REGION" \
-      --storage-size=10 --backup-start-time=07:00 --deletion-protection "$p"
+      --storage-size=10 --backup-start-time=07:00 --deletion-protection \
+      --ssl-mode=ENCRYPTED_ONLY "$p"
   fi
 
   step "Database: eocalert, in the instance"

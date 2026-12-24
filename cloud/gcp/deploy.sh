@@ -38,6 +38,17 @@ number="$(gcloud projects describe "$PROJECT" --format='value(projectNumber)')" 
 run_host="$service-$number.$REGION.run.app"
 hosts="$run_host${HOST:+,$HOST}"
 origins="https://$run_host${HOST:+,https://$HOST}"
+# With Cloud SQL, Cloud Run attaches the instance and reaches it through a local
+# socket under /cloudsql, as the user setup.sh made. With Neon, sql stays empty.
+database="$DATABASE_HOST"
+sql=""
+if [ "$DATABASE_SERVICE" = cloud_sql ]; then
+  connection="$PROJECT:$REGION:eocalert"
+  DATABASE_HOST="/cloudsql/$connection"
+  DATABASE_USER=eocalert
+  database="the Cloud SQL instance eocalert"
+  sql="--set-cloudsql-instances=$connection"
+fi
 # gcloud run services describe <service>: fails if it doesn't exist yet, which
 # means this is the first deploy.
 #   "$r" "$p"   the region and project
@@ -49,12 +60,13 @@ EOCAlert deploy to $PROJECT, in $REGION, as $account
 
 It will:
   1. build the image from this folder, on branch ${branch:-(none)}, as version $version, and upload it
-  2. run the migrations on the $environment database ($DATABASE_HOST)
+  2. run the migrations on the $environment database ($database)
   3. if they succeed, start the new version at https://${HOST:-$run_host}
 
 EOF
 [ "$branch" = main ] || printf 'WARNING: DEPLOYING FROM BRANCH %s, NOT MAIN.\n\n' "${branch:-(none)}"
 [ -z "$changes" ] || printf "WARNING: THIS FOLDER HAS UNCOMMITTED CHANGES. THEY'LL BE DEPLOYED TOO.\n\n"
+[ "$DOMAIN_ROUTING" != load_balancer ] || printf 'WARNING: NO LOAD BALANCER YET (load_balancer.sh), SO USE https://%s UNTIL THEN.\n\n' "$run_host"
 confirm
 
 # The app's settings, the same for the migrations and the service. The secrets come
@@ -110,6 +122,7 @@ step "Running the migrations"
 #   --service-account               run as eocalert-run
 #   --env-vars-file                 the settings, from the file above
 #   --set-secrets                   the secrets, from Secret Manager
+#   --set-cloudsql-instances        with Cloud SQL only: attach the instance
 #   --command=python                the program to run
 #   --args=manage.py,migrate,...    Django's migrate, without asking questions (--noinput)
 #   --tasks=1                       one copy
@@ -117,14 +130,14 @@ step "Running the migrations"
 #   --task-timeout=10m              stop it after 10 minutes
 #   "$r" "$p"                       the region and project
 run gcloud run jobs deploy "$job" --image="$image" --service-account="$runner" \
-  --env-vars-file="$settings_file" --set-secrets="$secrets" \
+  --env-vars-file="$settings_file" --set-secrets="$secrets" ${sql:+"$sql"} \
   --command=python --args=manage.py,migrate,--noinput \
   --tasks=1 --max-retries=0 --task-timeout=10m "$r" "$p"
 # gcloud run jobs execute <job>: run the migrations now.
 #   --wait      until they finish, and fail if they fail
 #   "$r" "$p"   the region and project
 run gcloud run jobs execute "$job" --wait "$r" "$p" ||
-  fail "The migrations failed, so the new version wasn't started. Any that finished stay applied."
+  fail "The migrations failed, so the new version wasn't started. Any that finished stay applied.${sql:+ Check that the Cloud SQL instance is running.}"
 
 step "Starting version $version"
 # gcloud run deploy <service>: start the new version.
@@ -132,6 +145,7 @@ step "Starting version $version"
 #   --service-account        run as eocalert-run
 #   --env-vars-file          the settings, from the file above
 #   --set-secrets            the secrets, from Secret Manager
+#   --set-cloudsql-instances with Cloud SQL only: attach the instance
 #   --no-invoker-iam-check   public, since EOCAlert does its own sign-in
 #   --min-instances          the fewest copies: 0 scales to zero when unused
 #   --max-instances          the most copies, to cap the cost
@@ -140,7 +154,7 @@ step "Starting version $version"
 #   --cpu-boost              more processor while starting, so it starts faster
 #   "$r" "$p"                the region and project
 run gcloud run deploy "$service" --image="$image" --service-account="$runner" \
-  --env-vars-file="$settings_file" --set-secrets="$secrets" \
+  --env-vars-file="$settings_file" --set-secrets="$secrets" ${sql:+"$sql"} \
   --no-invoker-iam-check --min-instances="$MIN_INSTANCES" --max-instances="$MAX_INSTANCES" \
   --cpu=1 --memory=512Mi --cpu-boost "$r" "$p" ||
   fail "The migrations were applied, but the new version didn't start: the previous one still serves."
