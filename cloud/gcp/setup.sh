@@ -5,8 +5,8 @@
 #   cloud/gcp/setup.sh prd
 #   cloud/gcp/setup.sh demo-prd  another install, from demo-prd.env
 # Reads cloud/gcp/<name>.env. Needs gcloud, signed in, and the eocalert
-# image built (scripts/build.sh), which makes the secret key (and, with Cloud SQL,
-# the database password). With Neon, the first run needs a terminal, to type the
+# image built (scripts/build.sh), in which the secret key (and, with Cloud SQL, the
+# database password) are made. With Neon, the first run needs a terminal, to type the
 # database password.
 #
 # Done by hand first: turn on 2-Step Verification for your Google Account,
@@ -162,6 +162,7 @@ if [ "$DATABASE_SERVICE" = cloud_sql ]; then
   fi
 
   step "Database user eocalert, and its password: database-password"
+  # A secret left from Neon skips making the user: delete it first when switching to Cloud SQL.
   if has_secret database-password; then
     already
   else
@@ -176,6 +177,8 @@ if [ "$DATABASE_SERVICE" = cloud_sql ]; then
     [ "${#password}" -ge 40 ] || fail "Couldn't make the password. Nothing was stored."
     # The password goes to gcloud in a private temporary file, never on the command line.
     flags="$(umask 077 && mktemp)"
+    # trap: delete the file however the script ends, even after Ctrl-C.
+    trap 'rm -f "$flags"' EXIT
     printf -- "--password: '%s'\n" "$password" >"$flags"
     # gcloud sql users list: the instance's users, to see whether eocalert exists
     # (from an earlier run that stopped before storing the secret).
@@ -194,8 +197,7 @@ if [ "$DATABASE_SERVICE" = cloud_sql ]; then
     #   --flags-file   read the password from the file above
     #   "$p"           the project
     run gcloud sql users "$action" eocalert --instance=eocalert --flags-file="$flags" "$p" ||
-      { rm -f "$flags"; fail "Couldn't $action the user eocalert. Nothing was stored."; }
-    rm -f "$flags"
+      fail "Couldn't $action the user eocalert. Nothing was stored."
     printf %s "$password" | store_secret database-password
     unset password
   fi
