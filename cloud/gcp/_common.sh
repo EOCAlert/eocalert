@@ -57,12 +57,19 @@ load_settings() {
   case "$DATABASE_SERVICE" in
     neon) [ -n "$DATABASE_HOST" ] && [ -n "$DATABASE_USER" ] ||
       fail "With neon, set DATABASE_HOST and DATABASE_USER in $settings." ;;
-    cloud_sql) fail "DATABASE_SERVICE=cloud_sql isn't built yet: use neon for now." ;;
+    cloud_sql)
+      [ -n "$DATABASE_TIER" ] || fail "With cloud_sql, set DATABASE_TIER in $settings."
+      # Only setup.sh can use Cloud SQL so far; deploy.sh and manage.sh come next.
+      [ "$script" = setup.sh ] || fail "DATABASE_SERVICE=cloud_sql isn't built yet for $script: use neon for now."
+      ;;
     *) fail "DATABASE_SERVICE in $settings must be neon or cloud_sql." ;;
   esac
   case "$DOMAIN_ROUTING" in
     domain_mapping) ;;
-    load_balancer) fail "DOMAIN_ROUTING=load_balancer isn't built yet: use domain_mapping for now." ;;
+    load_balancer)
+      # Only deploy.sh uses it, and it isn't built there yet (load_balancer.sh comes later).
+      [ "$script" != deploy.sh ] || fail "DOMAIN_ROUTING=load_balancer isn't built yet for deploy.sh: use domain_mapping for now."
+      ;;
     *) fail "DOMAIN_ROUTING in $settings must be domain_mapping or load_balancer." ;;
   esac
   for name in MIN_INSTANCES MAX_INSTANCES; do
