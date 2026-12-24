@@ -53,6 +53,9 @@ It skips what already exists. The only things it deletes are images older than
 the 10 newest, and build uploads and logs after 30 days.
 
 EOF
+branch="$(git branch --show-current)"
+[ "$branch" = main ] || printf 'WARNING: SETTING UP FROM BRANCH %s, NOT MAIN.\n\n' "${branch:-(none)}"
+[ -z "$(git status --porcelain cloud/gcp)" ] || printf "WARNING: cloud/gcp HAS UNCOMMITTED CHANGES. THEY'LL BE USED.\n\n"
 confirm
 
 step "Checking the billing"
