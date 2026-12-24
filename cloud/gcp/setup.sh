@@ -4,10 +4,9 @@
 #   cloud/gcp/setup.sh stg
 #   cloud/gcp/setup.sh prd
 #   cloud/gcp/setup.sh demo-prd  another install, from demo-prd.env
-# Reads cloud/gcp/<name>.env. Needs gcloud, signed in, and the eocalert
-# image built (scripts/build.sh), in which the secret key (and, with Cloud SQL, the
-# database password) are made. With Neon, the first run needs a terminal, to type the
-# database password.
+# Reads cloud/gcp/<name>.env. Needs gcloud, signed in, and openssl, which makes
+# the secret key (and, with Cloud SQL, the database password). With Neon, the
+# first run needs a terminal, to type the database password.
 #
 # Done by hand first: turn on 2-Step Verification for your Google Account,
 # create a billing account and set a budget alert, then create the Google
@@ -40,9 +39,12 @@ cat <<EOF
 EOCAlert setup for $PROJECT, in $REGION, as $account
 
 It will:
-  1. turn on Cloud Run, Artifact Registry, Secret Manager and IAM
-  2. create image storage named eocalert, keeping only the 10 newest images
+  1. turn on Cloud Run, Cloud Build, Artifact Registry, Secret Manager and IAM
+  2. create image storage named eocalert, keeping only the 10 newest images, and
+     build storage named $builds, for the uploaded code and the build logs
 $database_plan
+  5. create the account eocalert-build, which can only read and write the build
+     storage, add images and write logs
 
 It skips what already exists. The only thing it deletes is images older than
 the 10 newest.
@@ -61,12 +63,13 @@ done_step "Linked."
 step "Turning on the services"
 # gcloud services enable: turn on the Google Cloud services EOCAlert uses.
 #   run.googleapis.com                Cloud Run, which runs EOCAlert
+#   cloudbuild.googleapis.com         Cloud Build, which builds the images
 #   artifactregistry.googleapis.com   Artifact Registry, which stores the images
 #   secretmanager.googleapis.com      Secret Manager, which keeps the secrets
 #   iam.googleapis.com                IAM, the accounts and their permissions
 #   "$p"                              the project
-run gcloud services enable run.googleapis.com artifactregistry.googleapis.com \
-  secretmanager.googleapis.com iam.googleapis.com "$p"
+run gcloud services enable run.googleapis.com cloudbuild.googleapis.com \
+  artifactregistry.googleapis.com secretmanager.googleapis.com iam.googleapis.com "$p"
 
 step "Image storage: eocalert, in $REGION"
 # gcloud artifacts repositories describe eocalert: fails if it doesn't exist yet.
@@ -92,6 +95,22 @@ fi
 run gcloud artifacts repositories set-cleanup-policies eocalert --location="$REGION" \
   --policy=cloud/gcp/cleanup-policy.json --no-dry-run --format=none "$p"
 
+step "Build storage: $builds, in $REGION"
+# gcloud storage buckets describe <bucket>: fails if it doesn't exist yet.
+#   "$p"   the project
+if gcloud storage buckets describe "gs://$builds" "$p" >/dev/null 2>&1; then
+  already
+else
+  # gcloud storage buckets create <bucket>: where deploy.sh uploads the code to
+  # build, and where the build logs go. A few MB a build; nothing is deleted.
+  #   --location                       the region, next to the images
+  #   --uniform-bucket-level-access    permissions for the whole bucket, not per file
+  #   --public-access-prevention       never readable by the public
+  #   "$p"                             the project
+  run gcloud storage buckets create "gs://$builds" --location="$REGION" \
+    --uniform-bucket-level-access --public-access-prevention "$p"
+fi
+
 # gcloud secrets create <name>: a new secret, with what's piped in as its value.
 #   --data-file=-                       read the value from the pipe, never the command line
 #   --replication-policy=user-managed   keep it only in the locations below
@@ -109,14 +128,10 @@ step "Secret: secret-key, Django's signing key"
 if has_secret secret-key; then
   already
 else
-  # docker image inspect eocalert: fails if the image isn't built.
-  docker image inspect eocalert >/dev/null 2>&1 || fail "Start Docker and build the image first: scripts/build.sh"
-  # docker run eocalert python: Django makes the key, in a throwaway container.
-  #   --rm             delete the container afterwards
-  #   --network=none   no network, so the key can't be sent anywhere
-  #   -c               run this Python code
-  key="$(docker run --rm --network=none eocalert python -c \
-    "from django.core.management.utils import get_random_secret_key as k; print(k(), end='')")"
+  # openssl rand: random bytes from the system's secure source.
+  #   -base64   as letters, digits, + and /
+  #   48        bytes, which make 64 characters
+  key="$(openssl rand -base64 48)"
   [ "${#key}" -ge 50 ] || fail "Couldn't make the secret key. Nothing was stored."
   printf %s "$key" | store_secret secret-key
   unset key
@@ -168,14 +183,10 @@ if [ "$DATABASE_SERVICE" = cloud_sql ]; then
   if has_secret database-password; then
     already
   else
-    # docker image inspect eocalert: fails if the image isn't built.
-    docker image inspect eocalert >/dev/null 2>&1 || fail "Start Docker and build the image first: scripts/build.sh"
-    # A long random password, made in a throwaway container, as for the secret key.
-    #   --rm             delete the container afterwards
-    #   --network=none   no network, so the password can't be sent anywhere
-    #   -c               run this Python code
-    password="$(docker run --rm --network=none eocalert python -c \
-      "import secrets; print(secrets.token_urlsafe(32), end='')")"
+    # openssl rand: random bytes from the system's secure source.
+    #   -hex   as digits and a to f only, so nothing needs quoting
+    #   32     bytes, which make 64 characters
+    password="$(openssl rand -hex 32)"
     [ "${#password}" -ge 40 ] || fail "Couldn't make the password. Nothing was stored."
     # The password goes to gcloud in a private temporary file, never on the command line.
     flags="$(umask 077 && mktemp)"
@@ -229,21 +240,27 @@ else
   #   "$p"   the project
   run gcloud iam service-accounts create eocalert-run "$p"
 fi
+# A new account can take a minute to be usable, so each permission given to one
+# is tried a few times.
+#   retry <command>
+retry() {
+  local attempt
+  for attempt in 1 2 3 4 5 6; do
+    run "$@" && return
+    [ "$attempt" -lt 6 ] || fail "Couldn't give the permission: try again later."
+    echo "The account isn't visible yet, which is normal for a new one. Trying again in 10 seconds."
+    sleep 10
+  done
+}
 # gcloud secrets add-iam-policy-binding <secret>: let one account use one secret.
-# It may read the two secrets, and nothing else. A new account can take a minute
-# to be usable, so this is tried a few times.
+# It may read the two secrets, and nothing else.
 #   --member        the account: eocalert-run
 #   --role          secretAccessor: read the value, and nothing else
 #   --format=none   print nothing when it works
 #   "$p"            the project
 for secret in secret-key database-password; do
-  for attempt in 1 2 3 4 5 6; do
-    run gcloud secrets add-iam-policy-binding "$secret" --member="serviceAccount:$runner" \
-      --role=roles/secretmanager.secretAccessor --format=none "$p" && break
-    [ "$attempt" -lt 6 ] || fail "Couldn't give eocalert-run access to $secret: try again later."
-    echo "eocalert-run isn't visible yet, which is normal for a new account. Trying again in 10 seconds."
-    sleep 10
-  done
+  retry gcloud secrets add-iam-policy-binding "$secret" --member="serviceAccount:$runner" \
+    --role=roles/secretmanager.secretAccessor --format=none "$p"
 done
 if [ "$DATABASE_SERVICE" = cloud_sql ]; then
   # gcloud projects add-iam-policy-binding: let eocalert-run connect to Cloud SQL.
@@ -254,5 +271,42 @@ if [ "$DATABASE_SERVICE" = cloud_sql ]; then
   run gcloud projects add-iam-policy-binding "$PROJECT" --member="serviceAccount:$runner" \
     --role=roles/cloudsql.client --condition=None --format=none
 fi
+
+step "The account Cloud Build builds as: eocalert-build"
+builder="eocalert-build@$PROJECT.iam.gserviceaccount.com"
+# gcloud iam service-accounts describe <account>: fails if it doesn't exist yet.
+#   "$p"   the project
+if gcloud iam service-accounts describe "$builder" "$p" >/dev/null 2>&1; then
+  already
+else
+  # gcloud iam service-accounts create eocalert-build: the account Cloud Build builds as,
+  # rather than Google's default one, which would need Compute Engine.
+  #   "$p"   the project
+  run gcloud iam service-accounts create eocalert-build "$p"
+fi
+# gcloud storage buckets add-iam-policy-binding <bucket>: read the uploaded code,
+# and write the build logs, in the build storage only.
+#   --member        the account: eocalert-build
+#   --role          objectUser: read and write files, not change the bucket
+#   --format=none   print nothing when it works
+#   "$p"            the project
+retry gcloud storage buckets add-iam-policy-binding "gs://$builds" --member="serviceAccount:$builder" \
+  --role=roles/storage.objectUser --format=none "$p"
+# gcloud artifacts repositories add-iam-policy-binding eocalert: add images to the
+# image storage only.
+#   --location      the region it's in
+#   --member        the account: eocalert-build
+#   --role          writer: add images, not delete them
+#   --format=none   print nothing when it works
+#   "$p"            the project
+retry gcloud artifacts repositories add-iam-policy-binding eocalert --location="$REGION" \
+  --member="serviceAccount:$builder" --role=roles/artifactregistry.writer --format=none "$p"
+# gcloud projects add-iam-policy-binding: write the build's lines to Cloud Logging.
+#   --member        the account: eocalert-build
+#   --role          logWriter: write logs, not read them
+#   --condition     None: always, with no conditions
+#   --format=none   print nothing when it works
+retry gcloud projects add-iam-policy-binding "$PROJECT" --member="serviceAccount:$builder" \
+  --role=roles/logging.logWriter --condition=None --format=none
 
 echo "Done: $PROJECT is ready. Next: cloud/gcp/deploy.sh $environment"

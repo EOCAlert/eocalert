@@ -86,6 +86,8 @@ load_settings() {
   # Added to every gcloud command, so it never uses gcloud's default project.
   p="--project=$PROJECT"
   r="--region=$REGION"
+  # The build storage, made by setup.sh and used by deploy.sh.
+  builds="$PROJECT-builds"
 }
 
 # Checks the tools, and sets account to whoever is signed in.
@@ -96,6 +98,10 @@ check_tools() {
   fi
   account="$(gcloud config get account 2>/dev/null)"
   [ -n "$account" ] || fail "Sign in first: gcloud auth login"
+  # gcloud auth print-access-token: fails if the sign-in has expired. With no
+  # keyboard (</dev/null) and --quiet, it can't stop to ask for the password.
+  gcloud auth print-access-token --quiet </dev/null >/dev/null 2>&1 ||
+    fail "Your gcloud sign-in has expired: run gcloud auth login, then run this again."
 }
 
 # Asks before changing anything, after any project warning from load_settings.
