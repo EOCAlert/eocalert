@@ -266,12 +266,16 @@ class CloudScriptSettingsTests(SimpleTestCase):
                 self.assertIn(message, result.stderr)
 
     def test_only_manage_refuses_cloud_sql_so_far(self) -> None:
-        cloud_sql = {"DATABASE_SERVICE": "cloud_sql", "DATABASE_TIER": "db-f1-micro"}
+        standard = {
+            "DATABASE_SERVICE": "cloud_sql",
+            "DATABASE_TIER": "db-f1-micro",
+            "DOMAIN_ROUTING": "load_balancer",
+        }
         for script in ("setup.sh", "deploy.sh"):
             with self.subTest(script=script):
-                result = self.load("prd", script=script, **cloud_sql)
+                result = self.load("prd", script=script, **standard)
                 self.assertEqual(result.returncode, 0, result.stderr)
-        result = self.load("prd", script="manage.sh", **cloud_sql)
+        result = self.load("prd", script="manage.sh", **standard)
         self.assertEqual(result.returncode, 1, result.stdout)
         self.assertIn("isn't built yet for manage.sh", result.stderr)
         result = self.load(

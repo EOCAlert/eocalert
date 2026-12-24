@@ -66,6 +66,7 @@ It will:
 EOF
 [ "$branch" = main ] || printf 'WARNING: DEPLOYING FROM BRANCH %s, NOT MAIN.\n\n' "${branch:-(none)}"
 [ -z "$changes" ] || printf "WARNING: THIS FOLDER HAS UNCOMMITTED CHANGES. THEY'LL BE DEPLOYED TOO.\n\n"
+[ "$DOMAIN_ROUTING" != load_balancer ] || printf 'WARNING: NO LOAD BALANCER YET (load_balancer.sh), SO USE https://%s UNTIL THEN.\n\n' "$run_host"
 confirm
 
 # The app's settings, the same for the migrations and the service. The secrets come
