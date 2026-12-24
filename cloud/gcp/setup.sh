@@ -5,12 +5,15 @@
 #   cloud/gcp/setup.sh prd
 #   cloud/gcp/setup.sh demo-prd  another install, from demo-prd.env
 # Reads cloud/gcp/<name>.env. Needs gcloud, signed in, and the eocalert
-# image built (scripts/build.sh), which makes the secret key. The first run needs a
-# terminal, to type the database password.
+# image built (scripts/build.sh), which makes the secret key (and, with Cloud SQL,
+# the database password). With Neon, the first run needs a terminal, to type the
+# database password.
 #
-# Done by hand first (the book, Chapter 27): the account with 2-Step
-# Verification, the billing account and budget alert, the project and its
-# billing link, and with Neon, the Neon project.
+# Done by hand first: turn on 2-Step Verification for your Google Account,
+# create a billing account and set a budget alert, then create the Google
+# Cloud project and link it to the billing account. If you will be using
+# Neon for the database, set up the Neon project and a branch named after
+# the Google Cloud project.
 
 # set: how bash runs this script.
 #   -e            stop at the first command that fails (not one tested by if, &&, ||, or !)
@@ -23,14 +26,22 @@ cd "$(dirname "$0")/../.."
 load_settings setup.sh "${1:-}" PROJECT REGION DATABASE_SERVICE
 check_tools
 
+if [ "$DATABASE_SERVICE" = cloud_sql ]; then
+  database_plan="  3. create the Cloud SQL instance eocalert (Postgres 18, $DATABASE_TIER), its
+     eocalert database and user, and the secrets secret-key and database-password
+  4. create the account eocalert-run, which can read only those two secrets and
+     connect to Cloud SQL"
+else
+  database_plan="  3. create the secrets secret-key and database-password (from Neon)
+  4. create the account eocalert-run, which can read only those two secrets"
+fi
 cat <<EOF
 EOCAlert setup for $PROJECT, in $REGION, as $account
 
 It will:
   1. turn on Cloud Run, Artifact Registry, Secret Manager and IAM
   2. create image storage named eocalert, keeping only the 10 newest images
-  3. create the secrets secret-key and database-password ($DATABASE_SERVICE)
-  4. create the account eocalert-run, which can read only those two secrets
+$database_plan
 
 It skips what already exists. The only thing it deletes is images older than
 the 10 newest.
@@ -110,17 +121,83 @@ else
   unset key
 fi
 
-step "Secret: database-password"
-if has_secret database-password; then
-  already
+if [ "$DATABASE_SERVICE" = cloud_sql ]; then
+  step "Database: Cloud SQL instance eocalert, in $REGION ($DATABASE_TIER)"
+  # gcloud services enable: turn on Cloud SQL's admin service.
+  #   sqladmin.googleapis.com   Cloud SQL Admin, which creates and manages the instance
+  #   "$p"                      the project
+  run gcloud services enable sqladmin.googleapis.com "$p"
+  # gcloud sql instances describe eocalert: fails if it doesn't exist yet.
+  #   "$p"   the project
+  if gcloud sql instances describe eocalert "$p" >/dev/null 2>&1; then
+    already
+  else
+    echo "Creating the instance takes 5 to 10 minutes."
+    # gcloud sql instances create eocalert: the Postgres server.
+    #   --database-version=POSTGRES_18   the same Postgres as on your computer
+    #   --edition=enterprise             the edition that offers the small tiers
+    #   --tier                           its size, from DATABASE_TIER
+    #   --region                         the region, next to Cloud Run
+    #   --storage-size=10                10 GB, the smallest; it grows by itself if needed
+    #   --backup-start-time=07:00        a backup every night at 07:00 UTC (2 or 3 a.m. Eastern)
+    #   "$p"                             the project
+    run gcloud sql instances create eocalert --database-version=POSTGRES_18 \
+      --edition=enterprise --tier="$DATABASE_TIER" --region="$REGION" \
+      --storage-size=10 --backup-start-time=07:00 "$p"
+  fi
+
+  step "Database: eocalert, in the instance"
+  # gcloud sql databases describe eocalert: fails if it doesn't exist yet.
+  #   --instance   the instance it's in
+  #   "$p"         the project
+  if gcloud sql databases describe eocalert --instance=eocalert "$p" >/dev/null 2>&1; then
+    already
+  else
+    # gcloud sql databases create eocalert: the database EOCAlert uses.
+    #   --instance   the instance it goes in
+    #   "$p"         the project
+    run gcloud sql databases create eocalert --instance=eocalert "$p"
+  fi
+
+  step "Database user eocalert, and its password: database-password"
+  if has_secret database-password; then
+    already
+  else
+    # docker image inspect eocalert: fails if the image isn't built.
+    docker image inspect eocalert >/dev/null 2>&1 || fail "Start Docker and build the image first: scripts/build.sh"
+    # A long random password, made in a throwaway container, as for the secret key.
+    #   --rm             delete the container afterwards
+    #   --network=none   no network, so the password can't be sent anywhere
+    #   -c               run this Python code
+    password="$(docker run --rm --network=none eocalert python -c \
+      "import secrets; print(secrets.token_urlsafe(32), end='')")"
+    [ "${#password}" -ge 40 ] || fail "Couldn't make the password. Nothing was stored."
+    # The password goes to gcloud in a private temporary file, never on the command line.
+    flags="$(umask 077 && mktemp)"
+    printf -- "--password: '%s'\n" "$password" >"$flags"
+    # gcloud sql users create eocalert: the user EOCAlert signs in as.
+    #   --instance     the instance it belongs to
+    #   --flags-file   read the password from the file above
+    #   "$p"           the project
+    run gcloud sql users create eocalert --instance=eocalert --flags-file="$flags" "$p" ||
+      { rm -f "$flags"; fail "Couldn't create the user eocalert. Nothing was stored."; }
+    rm -f "$flags"
+    printf %s "$password" | store_secret database-password
+    unset password
+  fi
 else
-  echo "In Neon: Connect, the $PROJECT branch, the eocalert database, Show password."
-  read -rs -p "Paste only the password (it won't show), then press Return: " password </dev/tty ||
-    fail "Run this in a terminal to type the password. Nothing was stored."
-  echo
-  [ -n "$password" ] || fail "No password given. Nothing was stored."
-  printf %s "$password" | store_secret database-password
-  unset password
+  step "Secret: database-password"
+  if has_secret database-password; then
+    already
+  else
+    echo "In Neon: Connect, the $PROJECT branch, the eocalert database, Show password."
+    read -rs -p "Paste only the password (it won't show), then press Return: " password </dev/tty ||
+      fail "Run this in a terminal to type the password. Nothing was stored."
+    echo
+    [ -n "$password" ] || fail "No password given. Nothing was stored."
+    printf %s "$password" | store_secret database-password
+    unset password
+  fi
 fi
 
 step "The account Cloud Run runs as: eocalert-run"
@@ -150,5 +227,14 @@ for secret in secret-key database-password; do
     sleep 10
   done
 done
+if [ "$DATABASE_SERVICE" = cloud_sql ]; then
+  # gcloud projects add-iam-policy-binding: let eocalert-run connect to Cloud SQL.
+  #   --member        the account: eocalert-run
+  #   --role          cloudsql.client: connect, and nothing else
+  #   --condition     None: always, with no conditions
+  #   --format=none   print nothing when it works
+  run gcloud projects add-iam-policy-binding "$PROJECT" --member="serviceAccount:$runner" \
+    --role=roles/cloudsql.client --condition=None --format=none
+fi
 
 echo "Done: $PROJECT is ready. Next: cloud/gcp/deploy.sh $environment"

@@ -170,10 +170,10 @@ class CloudScriptSettingsTests(SimpleTestCase):
     }
 
     def load(
-        self, environment: str, copy: str = "", **changes: str
+        self, environment: str, copy: str = "", script: str = "test.sh", **changes: str
     ) -> subprocess.CompletedProcess[str]:
-        """Loads a settings file with these changes, as the scripts do. With
-        copy, a second settings file of that name has the same values."""
+        """Loads a settings file with these changes, as the named script does.
+        With copy, a second settings file of that name has the same values."""
         values = self.valid | changes
         with tempfile.TemporaryDirectory() as folder:
             gcp = Path(folder) / "cloud" / "gcp"
@@ -185,7 +185,7 @@ class CloudScriptSettingsTests(SimpleTestCase):
                 [
                     "bash",
                     "-c",
-                    f'. "{self.common}"; load_settings test.sh {environment} && echo "mode=$mode $project_warning"',
+                    f'. "{self.common}"; load_settings {script} {environment} && echo "mode=$mode $project_warning"',
                 ],
                 cwd=folder,
                 capture_output=True,
@@ -252,9 +252,6 @@ class CloudScriptSettingsTests(SimpleTestCase):
             ("prd", {"DOMAIN_ROUTING": "dns"}, "must be domain_mapping or"),
             ("prd", {"MIN_INSTANCES": "one"}, "whole number"),
             ("prd", {"MAX_INSTANCES": ""}, "whole number"),
-            # Not built yet.
-            ("prd", {"DATABASE_SERVICE": "cloud_sql"}, "isn't built yet"),
-            ("prd", {"DOMAIN_ROUTING": "load_balancer"}, "isn't built yet"),
             # Anything that could let other addresses in.
             ("prd", {"HOST": "*"}, "HOST"),
             ("prd", {"HOST": "a.ca,b.ca"}, "HOST"),
@@ -267,6 +264,30 @@ class CloudScriptSettingsTests(SimpleTestCase):
                 result = self.load(environment, **changes)
                 self.assertEqual(result.returncode, 1, result.stdout)
                 self.assertIn(message, result.stderr)
+
+    def test_only_setup_uses_cloud_sql_so_far(self) -> None:
+        cloud_sql = {"DATABASE_SERVICE": "cloud_sql", "DATABASE_TIER": "db-f1-micro"}
+        result = self.load("prd", script="setup.sh", **cloud_sql)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for script in ("deploy.sh", "manage.sh"):
+            with self.subTest(script=script):
+                result = self.load("prd", script=script, **cloud_sql)
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn(f"isn't built yet for {script}", result.stderr)
+        result = self.load(
+            "prd", script="setup.sh", DATABASE_SERVICE="cloud_sql", DATABASE_TIER=""
+        )
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("set DATABASE_TIER", result.stderr)
+
+    def test_only_deploy_refuses_the_load_balancer_so_far(self) -> None:
+        for script in ("setup.sh", "manage.sh"):
+            with self.subTest(script=script):
+                result = self.load("prd", script=script, DOMAIN_ROUTING="load_balancer")
+                self.assertEqual(result.returncode, 0, result.stderr)
+        result = self.load("prd", script="deploy.sh", DOMAIN_ROUTING="load_balancer")
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("isn't built yet for deploy.sh", result.stderr)
 
     def test_windows_line_endings_are_refused(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
