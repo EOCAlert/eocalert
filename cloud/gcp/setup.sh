@@ -23,7 +23,7 @@ cd "$(dirname "$0")/../.."
 
 # shellcheck source=cloud/gcp/_common.sh
 . cloud/gcp/_common.sh
-load_settings setup.sh "${1:-}" PROJECT REGION DATABASE_SERVICE
+load_settings setup.sh "${1:-}" PROJECT_ID REGION DATABASE_SERVICE
 check_tools
 command -v openssl >/dev/null || fail "Install openssl first."
 
@@ -39,7 +39,7 @@ else
 fi
 
 cat <<EOF
-EOCAlert setup for $PROJECT, in $REGION, as $account
+EOCAlert setup for $PROJECT_ID, in $REGION, as $account
 
 It will:
   1. turn on Cloud Run, Cloud Build, Artifact Registry, Secret Manager and IAM
@@ -58,9 +58,9 @@ confirm
 step "Checking the billing"
 # gcloud billing projects describe <project>: the project's billing link.
 #   --format='value(billingEnabled)'   print only True or False
-billing="$(gcloud billing projects describe "$PROJECT" --format='value(billingEnabled)')" ||
-  fail "Couldn't read $PROJECT: check the project ID in $settings."
-[ "$billing" = True ] || fail "Link $PROJECT to a billing account in the console, then run this again."
+billing="$(gcloud billing projects describe "$PROJECT_ID" --format='value(billingEnabled)')" ||
+  fail "Couldn't read $PROJECT_ID: check the project ID in $settings."
+[ "$billing" = True ] || fail "Link $PROJECT_ID to a billing account in the console, then run this again."
 done_step "Linked."
 
 step "Turning on the services"
@@ -142,7 +142,7 @@ has_secret() { gcloud secrets describe "$1" "$p" >/dev/null 2>&1; }
 #   make_account <name>
 #   "$p"   the project
 make_account() {
-  if gcloud iam service-accounts describe "$1@$PROJECT.iam.gserviceaccount.com" "$p" >/dev/null 2>&1; then
+  if gcloud iam service-accounts describe "$1@$PROJECT_ID.iam.gserviceaccount.com" "$p" >/dev/null 2>&1; then
     already
   else
     run gcloud iam service-accounts create "$1" "$p"
@@ -265,7 +265,7 @@ else
   if has_secret database-password; then
     already
   else
-    echo "In Neon: Connect, the $PROJECT branch, the eocalert database, Show password."
+    echo "In Neon: Connect, the $PROJECT_ID branch, the eocalert database, Show password."
     read -rs -p "Paste only the password (it won't show), then press Return: " password </dev/tty ||
       fail "Run this in a terminal to type the password. Nothing was stored."
     echo
@@ -296,7 +296,7 @@ if [ "$DATABASE_SERVICE" = cloud_sql ]; then
   #   --role          cloudsql.client: connect, and nothing else
   #   --condition     None: always, with no conditions
   #   --format=none   print nothing when it works
-  retry gcloud projects add-iam-policy-binding "$PROJECT" --member="serviceAccount:$runner" \
+  retry gcloud projects add-iam-policy-binding "$PROJECT_ID" --member="serviceAccount:$runner" \
     --role=roles/cloudsql.client --condition=None --format=none
 fi
 
@@ -338,7 +338,7 @@ retry gcloud artifacts repositories add-iam-policy-binding eocalert --location="
 #   --role          logWriter: write logs, not read them
 #   --condition     None: always, with no conditions
 #   --format=none   print nothing when it works
-retry gcloud projects add-iam-policy-binding "$PROJECT" --member="serviceAccount:$builder" \
+retry gcloud projects add-iam-policy-binding "$PROJECT_ID" --member="serviceAccount:$builder" \
   --role=roles/logging.logWriter --condition=None --format=none
 
-echo "Done: $PROJECT is ready. Next: cloud/gcp/deploy.sh $environment"
+echo "Done: $PROJECT_ID is ready. Next: cloud/gcp/deploy.sh $environment"
