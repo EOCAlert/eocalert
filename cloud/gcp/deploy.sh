@@ -122,7 +122,7 @@ echo "This takes a few minutes. The build's lines show here as it runs."
 run gcloud builds submit --tag="$image" --region="$REGION" \
   --service-account="projects/$PROJECT/serviceAccounts/$builder" \
   --gcs-source-staging-dir="gs://$builds/source" --gcs-log-dir="gs://$builds/logs" "$p" . ||
-  fail "The build failed, so nothing was changed. If setup.sh hasn't been run since Cloud Build was added, run it first."
+  fail "The build failed, so the app wasn't changed. If setup.sh hasn't been run since Cloud Build was added, run it first."
 
 step "Running the migrations"
 # gcloud run jobs deploy <job>: create or update the migration job.

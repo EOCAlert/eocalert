@@ -156,7 +156,7 @@ retry() {
   local attempt
   for attempt in 1 2 3 4 5 6; do
     run "$@" && return
-    [ "$attempt" -lt 6 ] || fail "Couldn't give the permission: try again later."
+    [ "$attempt" -lt 6 ] || fail "Couldn't give the permission: see gcloud's error above."
     echo "That didn't work. A new account can take a minute to be usable, so trying again in 10 seconds."
     sleep 10
   done
