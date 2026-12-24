@@ -25,6 +25,7 @@ cd "$(dirname "$0")/../.."
 . cloud/gcp/_common.sh
 load_settings setup.sh "${1:-}" PROJECT REGION DATABASE_SERVICE
 check_tools
+command -v openssl >/dev/null || fail "Install openssl first."
 
 if [ "$DATABASE_SERVICE" = cloud_sql ]; then
   database_plan="  3. turn on Cloud SQL Admin, create the Cloud SQL instance eocalert (Postgres 18,
@@ -136,6 +137,31 @@ store_secret() {
 #   "$p"   the project
 has_secret() { gcloud secrets describe "$1" "$p" >/dev/null 2>&1; }
 
+# gcloud iam service-accounts describe, then create: make an account, unless it
+# already exists.
+#   make_account <name>
+#   "$p"   the project
+make_account() {
+  if gcloud iam service-accounts describe "$1@$PROJECT.iam.gserviceaccount.com" "$p" >/dev/null 2>&1; then
+    already
+  else
+    run gcloud iam service-accounts create "$1" "$p"
+  fi
+}
+
+# A new account can take a minute to be usable, so each permission given to one
+# is tried a few times.
+#   retry <command>
+retry() {
+  local attempt
+  for attempt in 1 2 3 4 5 6; do
+    run "$@" && return
+    [ "$attempt" -lt 6 ] || fail "Couldn't give the permission: try again later."
+    echo "That didn't work. A new account can take a minute to be usable, so trying again in 10 seconds."
+    sleep 10
+  done
+}
+
 step "Secret: secret-key, Django's signing key"
 if has_secret secret-key; then
   already
@@ -145,7 +171,6 @@ else
   #   48        bytes, which make 64 characters, the most on one line (openssl
   #             wraps longer output onto a new line)
   key="$(openssl rand -base64 48)"
-  [ "${#key}" -ge 50 ] || fail "Couldn't make the secret key. Nothing was stored."
 
   printf %s "$key" | store_secret secret-key
   unset key
@@ -203,7 +228,6 @@ if [ "$DATABASE_SERVICE" = cloud_sql ]; then
     #   -hex   as digits and a to f only, so nothing needs quoting
     #   32     bytes, which make 64 characters
     password="$(openssl rand -hex 32)"
-    [ "${#password}" -ge 40 ] || fail "Couldn't make the password. Nothing was stored."
 
     # The password goes to gcloud in a private temporary file, never on the command line.
     flags="$(umask 077 && mktemp)"
@@ -253,30 +277,7 @@ else
 fi
 
 step "The account Cloud Run runs as: eocalert-run"
-runner="eocalert-run@$PROJECT.iam.gserviceaccount.com"
-
-# gcloud iam service-accounts describe <account>: fails if it doesn't exist yet.
-#   "$p"   the project
-if gcloud iam service-accounts describe "$runner" "$p" >/dev/null 2>&1; then
-  already
-else
-  # gcloud iam service-accounts create eocalert-run: the account Cloud Run runs as.
-  #   "$p"   the project
-  run gcloud iam service-accounts create eocalert-run "$p"
-fi
-
-# A new account can take a minute to be usable, so each permission given to one
-# is tried a few times.
-#   retry <command>
-retry() {
-  local attempt
-  for attempt in 1 2 3 4 5 6; do
-    run "$@" && return
-    [ "$attempt" -lt 6 ] || fail "Couldn't give the permission: try again later."
-    echo "The account isn't visible yet, which is normal for a new one. Trying again in 10 seconds."
-    sleep 10
-  done
-}
+make_account eocalert-run
 
 # gcloud secrets add-iam-policy-binding <secret>: let one account use one secret.
 # It may read the two secrets, and nothing else.
@@ -299,19 +300,10 @@ if [ "$DATABASE_SERVICE" = cloud_sql ]; then
     --role=roles/cloudsql.client --condition=None --format=none
 fi
 
+# Cloud Build's own account, rather than Google's default one, which would need
+# Compute Engine.
 step "The account Cloud Build builds as: eocalert-build"
-builder="eocalert-build@$PROJECT.iam.gserviceaccount.com"
-
-# gcloud iam service-accounts describe <account>: fails if it doesn't exist yet.
-#   "$p"   the project
-if gcloud iam service-accounts describe "$builder" "$p" >/dev/null 2>&1; then
-  already
-else
-  # gcloud iam service-accounts create eocalert-build: the account Cloud Build builds as,
-  # rather than Google's default one, which would need Compute Engine.
-  #   "$p"   the project
-  run gcloud iam service-accounts create eocalert-build "$p"
-fi
+make_account eocalert-build
 
 # gcloud storage buckets add-iam-policy-binding <bucket>: read the uploaded code,
 # and write the build logs, in the build storage only.

@@ -24,7 +24,6 @@ check_tools
 
 service=eocalert
 job=eocalert-migrate
-runner="eocalert-run@$PROJECT.iam.gserviceaccount.com"
 version="$(date -u +%Y%m%d-%H%M%S)-$(git rev-parse --short HEAD)"
 branch="$(git branch --show-current)"
 changes="$(git status --porcelain)"
@@ -69,6 +68,8 @@ It will:
 
 EOF
 [ "$branch" = main ] || printf 'WARNING: DEPLOYING FROM BRANCH %s, NOT MAIN.\n\n' "${branch:-(none)}"
+# Untracked files that .gitignore doesn't list are uploaded too, and kept for 30 days:
+# keep database dumps and exports out of this folder.
 [ -z "$changes" ] || printf "WARNING: THIS FOLDER HAS UNCOMMITTED CHANGES. THEY'LL BE DEPLOYED TOO.\n\n"
 [ "$DOMAIN_ROUTING" != load_balancer ] || printf 'WARNING: NO LOAD BALANCER YET (load_balancer.sh), SO USE https://%s UNTIL THEN.\n\n' "$run_host"
 confirm
@@ -123,7 +124,7 @@ echo "This takes a few minutes. The build's lines show here as it runs."
 #   "$p"                        the project
 #   .                           build from this folder
 run gcloud builds submit --tag="$image" --region="$REGION" \
-  --service-account="projects/$PROJECT/serviceAccounts/eocalert-build@$PROJECT.iam.gserviceaccount.com" \
+  --service-account="projects/$PROJECT/serviceAccounts/$builder" \
   --gcs-source-staging-dir="gs://$builds/source" --gcs-log-dir="gs://$builds/logs" "$p" . ||
   fail "The build failed, so nothing was changed. If setup.sh hasn't been run since Cloud Build was added, run it first."
 

@@ -101,8 +101,11 @@ load_settings() {
   p="--project=$PROJECT"
   r="--region=$REGION"
 
-  # The build storage, made by setup.sh and used by deploy.sh.
+  # Made by setup.sh, used by deploy.sh: the build storage, and the accounts
+  # Cloud Run runs as and Cloud Build builds as.
   builds="$PROJECT-builds"
+  runner="eocalert-run@$PROJECT.iam.gserviceaccount.com"
+  builder="eocalert-build@$PROJECT.iam.gserviceaccount.com"
 }
 
 # Checks the tools, and sets account to whoever is signed in.
