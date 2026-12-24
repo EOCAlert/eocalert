@@ -111,7 +111,8 @@ echo "This takes a few minutes. The build's lines show here as it runs."
 # gcloud builds submit: upload this folder (without what .gitignore lists) and build
 # the image on Google's servers, with the steps in cloudbuild.yaml. Untracked files
 # that .gitignore doesn't list are uploaded too, and kept for 30 days: keep database
-# dumps and exports out of this folder.
+# dumps and exports out of this folder. Deploying needs Service Account User on
+# eocalert-build (project owners have it).
 #   --config                    the steps: build with BuildKit, then store the image
 #   --substitutions             the image's name and version, as _IMAGE
 #   --region                    build in the region, next to the images
