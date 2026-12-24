@@ -19,19 +19,19 @@ cd "$(dirname "$0")/../.."
 
 # shellcheck source=cloud/gcp/_common.sh
 . cloud/gcp/_common.sh
-load_settings deploy.sh "${1:-}" PROJECT REGION DATABASE_SERVICE
+load_settings deploy.sh "${1:-}" PROJECT_ID REGION DATABASE_SERVICE
 check_tools
 
 service=eocalert
 job=eocalert-migrate
 version="$(date -u +%Y%m%d-%H%M%S)-$(git rev-parse --short HEAD)"
 [ -z "$changes" ] || version="$version-dirty"
-image="$REGION-docker.pkg.dev/$PROJECT/eocalert/eocalert:$version"
+image="$REGION-docker.pkg.dev/$PROJECT_ID/eocalert/eocalert:$version"
 
 # gcloud projects describe <project>: the project's details.
 #   --format='value(projectNumber)'   print only its number
-number="$(gcloud projects describe "$PROJECT" --format='value(projectNumber)')" ||
-  fail "Couldn't read $PROJECT: check the project ID in $settings."
+number="$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)')" ||
+  fail "Couldn't read $PROJECT_ID: check the project ID in $settings."
 
 # Cloud Run's own address, known before the first deploy.
 run_host="$service-$number.$REGION.run.app"
@@ -43,7 +43,7 @@ origins="https://$run_host${HOST:+,https://$HOST}"
 database="$DATABASE_HOST"
 sql=""
 if [ "$DATABASE_SERVICE" = cloud_sql ]; then
-  connection="$PROJECT:$REGION:eocalert"
+  connection="$PROJECT_ID:$REGION:eocalert"
   DATABASE_HOST="/cloudsql/$connection"
   DATABASE_USER=eocalert
   database="the Cloud SQL instance eocalert"
@@ -57,7 +57,7 @@ first=""
 gcloud run services describe "$service" "$r" "$p" >/dev/null 2>&1 || first=yes
 
 cat <<EOF
-EOCAlert deploy to $PROJECT, in $REGION, as $account
+EOCAlert deploy to $PROJECT_ID, in $REGION, as $account
 
 It will:
   1. upload this folder, on branch ${branch:-(none)}, and build it on Cloud Build as version $version
@@ -122,7 +122,7 @@ echo "This takes a few minutes. The build's lines show here as it runs."
 #   "$p"                        the project
 #   .                           build from this folder
 run gcloud builds submit --config=cloud/gcp/cloudbuild.yaml --substitutions=_IMAGE="$image" --region="$REGION" \
-  --service-account="projects/$PROJECT/serviceAccounts/$builder" \
+  --service-account="projects/$PROJECT_ID/serviceAccounts/$builder" \
   --gcs-source-staging-dir="gs://$builds/source" --gcs-log-dir="gs://$builds/logs" "$p" . ||
   fail "The build failed, so the app wasn't changed. If setup.sh hasn't been run since Cloud Build was added, run it first."
 

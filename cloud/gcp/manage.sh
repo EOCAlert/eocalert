@@ -21,7 +21,7 @@ cd "$(dirname "$0")/../.."
 # shellcheck source=cloud/gcp/_common.sh
 . cloud/gcp/_common.sh
 [ "$#" -ge 2 ] || fail "Usage: cloud/gcp/manage.sh <name> <command>, such as: cloud/gcp/manage.sh demo-prd createsuperuser"
-load_settings manage.sh "$1" PROJECT REGION DATABASE_SERVICE
+load_settings manage.sh "$1" PROJECT_ID REGION DATABASE_SERVICE
 shift
 check_tools docker
 
@@ -33,7 +33,7 @@ check_tools docker
 container='spec.template.spec.containers[0]'
 live="$(gcloud run services describe eocalert --flatten="$container.env[]" \
   --format="value[separator='|']($container.image,$container.env.name,$container.env.value,$container.env.valueFrom.secretKeyRef.key)" \
-  "$r" "$p")" || fail "EOCAlert isn't deployed in $PROJECT yet: run cloud/gcp/deploy.sh first."
+  "$r" "$p")" || fail "EOCAlert isn't deployed in $PROJECT_ID yet: run cloud/gcp/deploy.sh first."
 settings_args=()
 image="" key_version="" password_version="" database=""
 while IFS='|' read -r line_image name value version; do
@@ -49,7 +49,7 @@ done <<<"$live"
   fail "Couldn't read the live service's settings."
 
 cat <<EOF
-EOCAlert command for $PROJECT, as $account:
+EOCAlert command for $PROJECT_ID, as $account:
 
   python manage.py $*
 

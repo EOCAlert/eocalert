@@ -27,7 +27,7 @@ load_settings() {
     fail "$settings has Windows line endings: save it with Unix (LF) ones."
   fi
 
-  PROJECT="" REGION="" DATABASE_SERVICE="" DATABASE_HOST="" DATABASE_USER=""
+  PROJECT_ID="" REGION="" DATABASE_SERVICE="" DATABASE_HOST="" DATABASE_USER=""
   DATABASE_TIER="" HOST="" DOMAIN_ROUTING="" MIN_INSTANCES="" MAX_INSTANCES=""
 
   # shellcheck source=/dev/null
@@ -38,17 +38,17 @@ load_settings() {
   done
 
   # The values go into commands and Cloud Run's settings file, which these break.
-  for name in PROJECT REGION DATABASE_SERVICE DATABASE_HOST DATABASE_USER DATABASE_TIER HOST DOMAIN_ROUTING; do
+  for name in PROJECT_ID REGION DATABASE_SERVICE DATABASE_HOST DATABASE_USER DATABASE_TIER HOST DOMAIN_ROUTING; do
     case "${!name}" in
       *'"'* | *\\* | *"'"* | *$'\n'*) fail "$name in $settings can't contain quotes, backslashes or line breaks." ;;
     esac
   done
 
   # Another settings file naming the same project: one is likely a copy.
-  # (PROJECT=value lines, as in .env.example, even with a comment after the value.)
+  # (PROJECT_ID=value lines, as in .env.example, even with a comment after the value.)
   for other in cloud/gcp/*.env; do
-    if [ "$other" != "$settings" ] && grep -qE "^PROJECT=$PROJECT([[:space:]]|$)" "$other"; then
-      fail "$other also names $PROJECT. If $settings is a copy of it, change its PROJECT."
+    if [ "$other" != "$settings" ] && grep -qE "^PROJECT_ID=$PROJECT_ID([[:space:]]|$)" "$other"; then
+      fail "$other also names $PROJECT_ID. If $settings is a copy of it, change its PROJECT_ID."
     fi
   done
 
@@ -56,10 +56,10 @@ load_settings() {
   # municipality-eocalert-prd. Named for another install: a copied or renamed file, so
   # stop. Any other name, such as the municipality's own: warn.
   project_warning=""
-  case "$PROJECT" in
+  case "$PROJECT_ID" in
     *eocalert-"$environment") ;;
-    *eocalert-*stg | *eocalert-*prd) fail "$PROJECT is named for another install. Check $settings." ;;
-    *) project_warning="WARNING: THE PROJECT $PROJECT DOESN'T END IN eocalert-$environment. CHECK THAT $settings NAMES THE RIGHT ONE." ;;
+    *eocalert-*stg | *eocalert-*prd) fail "$PROJECT_ID is named for another install. Check $settings." ;;
+    *) project_warning="WARNING: THE PROJECT $PROJECT_ID DOESN'T END IN eocalert-$environment. CHECK THAT $settings NAMES THE RIGHT ONE." ;;
   esac
 
   # The choices, each one of the values listed in .env.example.
@@ -98,14 +98,14 @@ load_settings() {
   esac
 
   # Added to every gcloud command, so it never uses gcloud's default project.
-  p="--project=$PROJECT"
+  p="--project=$PROJECT_ID"
   r="--region=$REGION"
 
   # Made by setup.sh, used by deploy.sh: the build storage, and the accounts
   # Cloud Run runs as and Cloud Build builds as.
-  builds="$PROJECT-builds"
-  runner="eocalert-run@$PROJECT.iam.gserviceaccount.com"
-  builder="eocalert-build@$PROJECT.iam.gserviceaccount.com"
+  builds="$PROJECT_ID-builds"
+  runner="eocalert-run@$PROJECT_ID.iam.gserviceaccount.com"
+  builder="eocalert-build@$PROJECT_ID.iam.gserviceaccount.com"
 
   # This folder's git state, shown by confirm: a branch's scripts, or uncommitted
   # changes, would be used before they're merged. (Outside a git folder: no branch.)

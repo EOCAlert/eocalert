@@ -158,7 +158,7 @@ class CloudScriptSettingsTests(SimpleTestCase):
 
     common = Path(__file__).resolve().parent.parent / "cloud" / "gcp" / "_common.sh"
     valid: ClassVar[dict[str, str]] = {
-        "PROJECT": "municipality-eocalert-prd",
+        "PROJECT_ID": "municipality-eocalert-prd",
         "REGION": "us-east4",
         "DATABASE_SERVICE": "neon",
         "DATABASE_HOST": "ep-example-1.us-east-1.aws.neon.tech",
@@ -200,7 +200,7 @@ class CloudScriptSettingsTests(SimpleTestCase):
 
     def test_a_named_install_loads_with_its_mode(self) -> None:
         for name, mode in [("demo-prd", "prd"), ("demo-stg", "stg")]:
-            result = self.load(name, PROJECT=f"municipality-eocalert-{name}")
+            result = self.load(name, PROJECT_ID=f"municipality-eocalert-{name}")
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn(f"mode={mode}", result.stdout)
             self.assertNotIn("WARNING", result.stdout)
@@ -212,7 +212,7 @@ class CloudScriptSettingsTests(SimpleTestCase):
             ("prd", "municipality-eocalert-prod"),
         ]:
             with self.subTest(environment=environment, project=project):
-                result = self.load(environment, PROJECT=project)
+                result = self.load(environment, PROJECT_ID=project)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn(f"DOESN'T END IN eocalert-{environment}", result.stdout)
 
@@ -224,12 +224,12 @@ class CloudScriptSettingsTests(SimpleTestCase):
             ("stg", "prd", "qc-municipality-ops-prod-01"),
         ]:
             with self.subTest(environment=environment, project=project):
-                result = self.load(environment, copy=copy, PROJECT=project)
+                result = self.load(environment, copy=copy, PROJECT_ID=project)
                 self.assertEqual(result.returncode, 1, result.stdout)
                 self.assertIn(f"{copy}.env also names {project}", result.stderr)
         # A comment after the value doesn't hide the copy.
         result = self.load(
-            "stg", copy="prd", PROJECT="municipality-eocalert-prd   # main"
+            "stg", copy="prd", PROJECT_ID="municipality-eocalert-prd   # main"
         )
         self.assertEqual(result.returncode, 1, result.stdout)
         self.assertIn("prd.env also names municipality-eocalert-prd.", result.stderr)
@@ -237,8 +237,12 @@ class CloudScriptSettingsTests(SimpleTestCase):
     def test_bad_settings_stop_before_anything_changes(self) -> None:
         for environment, changes, message in [
             # A renamed file that names another install's project.
-            ("stg", {"PROJECT": "municipality-eocalert-prd"}, "another install"),
-            ("prd", {"PROJECT": "municipality-eocalert-demo-prd"}, "another install"),
+            ("stg", {"PROJECT_ID": "municipality-eocalert-prd"}, "another install"),
+            (
+                "prd",
+                {"PROJECT_ID": "municipality-eocalert-demo-prd"},
+                "another install",
+            ),
             # A name that doesn't say stg or prd.
             ("demo", {}, "Usage"),
             (
@@ -303,7 +307,7 @@ class CloudScriptSettingsTests(SimpleTestCase):
         # cloud/gcp/.env.example, with only what each municipality must add.
         example = (self.common.parent / ".env.example").read_text()
         for name, value in [
-            ("PROJECT", "municipality-eocalert-prd"),
+            ("PROJECT_ID", "municipality-eocalert-prd"),
             ("DATABASE_HOST", "ep-example-1.us-east-1.aws.neon.tech"),
             ("DATABASE_USER", "neondb_owner"),
         ]:
