@@ -46,8 +46,8 @@ $database_plan
   5. create the account eocalert-build, which can only read and write the build
      storage, add images and write logs
 
-It skips what already exists. The only thing it deletes is images older than
-the 10 newest.
+It skips what already exists. The only things it deletes are images older than
+the 10 newest, and build uploads and logs after 30 days.
 
 EOF
 confirm
@@ -102,7 +102,7 @@ if gcloud storage buckets describe "gs://$builds" "$p" >/dev/null 2>&1; then
   already
 else
   # gcloud storage buckets create <bucket>: where deploy.sh uploads the code to
-  # build, and where the build logs go. A few MB a build; nothing is deleted.
+  # build, and where the build logs go, a few MB a build.
   #   --location                       the region, next to the images
   #   --uniform-bucket-level-access    permissions for the whole bucket, not per file
   #   --public-access-prevention       never readable by the public
@@ -110,6 +110,13 @@ else
   run gcloud storage buckets create "gs://$builds" --location="$REGION" \
     --uniform-bucket-level-access --public-access-prevention "$p"
 fi
+# gcloud storage buckets update <bucket>: the rule for deleting old files. Uploads
+# and logs go after 30 days, so a file uploaded by mistake doesn't stay.
+#   --lifecycle-file   the rule, in builds-lifecycle.json
+#   --format=none      print nothing when it works
+#   "$p"               the project
+run gcloud storage buckets update "gs://$builds" --lifecycle-file=cloud/gcp/builds-lifecycle.json \
+  --format=none "$p"
 
 # gcloud secrets create <name>: a new secret, with what's piped in as its value.
 #   --data-file=-                       read the value from the pipe, never the command line
@@ -130,7 +137,8 @@ if has_secret secret-key; then
 else
   # openssl rand: random bytes from the system's secure source.
   #   -base64   as letters, digits, + and /
-  #   48        bytes, which make 64 characters
+  #   48        bytes, which make 64 characters, the most on one line (openssl
+  #             wraps longer output onto a new line)
   key="$(openssl rand -base64 48)"
   [ "${#key}" -ge 50 ] || fail "Couldn't make the secret key. Nothing was stored."
   printf %s "$key" | store_secret secret-key
@@ -268,7 +276,7 @@ if [ "$DATABASE_SERVICE" = cloud_sql ]; then
   #   --role          cloudsql.client: connect, and nothing else
   #   --condition     None: always, with no conditions
   #   --format=none   print nothing when it works
-  run gcloud projects add-iam-policy-binding "$PROJECT" --member="serviceAccount:$runner" \
+  retry gcloud projects add-iam-policy-binding "$PROJECT" --member="serviceAccount:$runner" \
     --role=roles/cloudsql.client --condition=None --format=none
 fi
 
