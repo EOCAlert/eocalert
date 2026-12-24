@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Set up one environment on Google Cloud, once. Safe to run again: it skips what
 # already exists.
-#   cloud/gcp/setup.sh stg
-#   cloud/gcp/setup.sh prd
-#   cloud/gcp/setup.sh demo-prd  another install, from demo-prd.env
+#   cloud/gcp/setup.sh stg        # staging (using stg.env)
+#   cloud/gcp/setup.sh prd        # production (using prd.env)
+#   cloud/gcp/setup.sh demo-prd   # another install (using demo-prd.env)
 # Reads cloud/gcp/<name>.env. Needs gcloud, signed in, and openssl, which makes
 # the secret key (and, with Cloud SQL, the database password). With Neon, the
 # first run needs a terminal, to type the database password.
@@ -20,6 +20,7 @@
 #   -o pipefail   a pipeline fails if any command in it fails
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+
 # shellcheck source=cloud/gcp/_common.sh
 . cloud/gcp/_common.sh
 load_settings setup.sh "${1:-}" PROJECT REGION DATABASE_SERVICE
@@ -35,6 +36,7 @@ else
   database_plan="  3. create the secrets secret-key and database-password (from Neon)
   4. create the account eocalert-run, which can read only those two secrets"
 fi
+
 cat <<EOF
 EOCAlert setup for $PROJECT, in $REGION, as $account
 
@@ -85,6 +87,7 @@ else
   run gcloud artifacts repositories create eocalert --repository-format=docker \
     --location="$REGION" "$p"
 fi
+
 # gcloud artifacts repositories set-cleanup-policies eocalert: the rule for deleting
 # old images. The 10 newest stay, so going back still works, within the free storage.
 #   --location      the region it's in
@@ -110,6 +113,7 @@ else
   run gcloud storage buckets create "gs://$builds" --location="$REGION" \
     --uniform-bucket-level-access --public-access-prevention "$p"
 fi
+
 # gcloud storage buckets update <bucket>: the rule for deleting old files. Uploads
 # and logs go after 30 days, so a file uploaded by mistake doesn't stay.
 #   --lifecycle-file   the rule, in builds-lifecycle.json
@@ -127,6 +131,7 @@ store_secret() {
   run gcloud secrets create "$1" --data-file=- --replication-policy=user-managed \
     --locations="$REGION" "$p"
 }
+
 # gcloud secrets describe <name>: fails if it doesn't exist yet.
 #   "$p"   the project
 has_secret() { gcloud secrets describe "$1" "$p" >/dev/null 2>&1; }
@@ -141,6 +146,7 @@ else
   #             wraps longer output onto a new line)
   key="$(openssl rand -base64 48)"
   [ "${#key}" -ge 50 ] || fail "Couldn't make the secret key. Nothing was stored."
+
   printf %s "$key" | store_secret secret-key
   unset key
 fi
@@ -151,12 +157,14 @@ if [ "$DATABASE_SERVICE" = cloud_sql ]; then
   #   sqladmin.googleapis.com   Cloud SQL Admin, which creates and manages the instance
   #   "$p"                      the project
   run gcloud services enable sqladmin.googleapis.com "$p"
+
   # gcloud sql instances describe eocalert: fails if it doesn't exist yet.
   #   "$p"   the project
   if gcloud sql instances describe eocalert "$p" >/dev/null 2>&1; then
     already
   else
     echo "Creating the instance takes 5 to 10 minutes. If gcloud stops waiting, run this again in a few minutes."
+
     # gcloud sql instances create eocalert: the Postgres server.
     #   --database-version=POSTGRES_18   the same Postgres as on your computer
     #   --edition=enterprise             the edition that offers the small tiers
@@ -196,11 +204,15 @@ if [ "$DATABASE_SERVICE" = cloud_sql ]; then
     #   32     bytes, which make 64 characters
     password="$(openssl rand -hex 32)"
     [ "${#password}" -ge 40 ] || fail "Couldn't make the password. Nothing was stored."
+
     # The password goes to gcloud in a private temporary file, never on the command line.
     flags="$(umask 077 && mktemp)"
+
     # trap: delete the file however the script ends, even after Ctrl-C.
     trap 'rm -f "$flags"' EXIT
+
     printf -- "--password: '%s'\n" "$password" >"$flags"
+
     # gcloud sql users list: the instance's users, to see whether eocalert exists
     # (from an earlier run that stopped before storing the secret).
     #   --instance                 the instance
@@ -213,12 +225,14 @@ if [ "$DATABASE_SERVICE" = cloud_sql ]; then
     else
       action=set-password
     fi
+
     # gcloud sql users create (or set-password) eocalert: the user EOCAlert signs in as.
     #   --instance     the instance it belongs to
     #   --flags-file   read the password from the file above
     #   "$p"           the project
     run gcloud sql users "$action" eocalert --instance=eocalert --flags-file="$flags" "$p" ||
       fail "Couldn't $action the user eocalert. Nothing was stored."
+
     printf %s "$password" | store_secret database-password
     unset password
   fi
@@ -232,6 +246,7 @@ else
       fail "Run this in a terminal to type the password. Nothing was stored."
     echo
     [ -n "$password" ] || fail "No password given. Nothing was stored."
+
     printf %s "$password" | store_secret database-password
     unset password
   fi
@@ -239,6 +254,7 @@ fi
 
 step "The account Cloud Run runs as: eocalert-run"
 runner="eocalert-run@$PROJECT.iam.gserviceaccount.com"
+
 # gcloud iam service-accounts describe <account>: fails if it doesn't exist yet.
 #   "$p"   the project
 if gcloud iam service-accounts describe "$runner" "$p" >/dev/null 2>&1; then
@@ -248,6 +264,7 @@ else
   #   "$p"   the project
   run gcloud iam service-accounts create eocalert-run "$p"
 fi
+
 # A new account can take a minute to be usable, so each permission given to one
 # is tried a few times.
 #   retry <command>
@@ -260,6 +277,7 @@ retry() {
     sleep 10
   done
 }
+
 # gcloud secrets add-iam-policy-binding <secret>: let one account use one secret.
 # It may read the two secrets, and nothing else.
 #   --member        the account: eocalert-run
@@ -270,6 +288,7 @@ for secret in secret-key database-password; do
   retry gcloud secrets add-iam-policy-binding "$secret" --member="serviceAccount:$runner" \
     --role=roles/secretmanager.secretAccessor --format=none "$p"
 done
+
 if [ "$DATABASE_SERVICE" = cloud_sql ]; then
   # gcloud projects add-iam-policy-binding: let eocalert-run connect to Cloud SQL.
   #   --member        the account: eocalert-run
@@ -282,6 +301,7 @@ fi
 
 step "The account Cloud Build builds as: eocalert-build"
 builder="eocalert-build@$PROJECT.iam.gserviceaccount.com"
+
 # gcloud iam service-accounts describe <account>: fails if it doesn't exist yet.
 #   "$p"   the project
 if gcloud iam service-accounts describe "$builder" "$p" >/dev/null 2>&1; then
@@ -292,6 +312,7 @@ else
   #   "$p"   the project
   run gcloud iam service-accounts create eocalert-build "$p"
 fi
+
 # gcloud storage buckets add-iam-policy-binding <bucket>: read the uploaded code,
 # and write the build logs, in the build storage only.
 #   --member        the account: eocalert-build
@@ -300,6 +321,7 @@ fi
 #   "$p"            the project
 retry gcloud storage buckets add-iam-policy-binding "gs://$builds" --member="serviceAccount:$builder" \
   --role=roles/storage.objectUser --format=none "$p"
+
 # gcloud artifacts repositories add-iam-policy-binding eocalert: add images to the
 # image storage only.
 #   --location      the region it's in
@@ -309,6 +331,7 @@ retry gcloud storage buckets add-iam-policy-binding "gs://$builds" --member="ser
 #   "$p"            the project
 retry gcloud artifacts repositories add-iam-policy-binding eocalert --location="$REGION" \
   --member="serviceAccount:$builder" --role=roles/artifactregistry.writer --format=none "$p"
+
 # gcloud projects add-iam-policy-binding: write the build's lines to Cloud Logging.
 #   --member        the account: eocalert-build
 #   --role          logWriter: write logs, not read them

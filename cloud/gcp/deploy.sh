@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Send a new version of EOCAlert to one environment on Google Cloud: build the
 # image, run the migrations, then start the new version.
-#   cloud/gcp/deploy.sh stg     try it on staging first
-#   cloud/gcp/deploy.sh prd
-#   cloud/gcp/deploy.sh demo-prd  another install, from demo-prd.env
+#   cloud/gcp/deploy.sh stg        # try it on staging first (using stg.env)
+#   cloud/gcp/deploy.sh prd        # then production (using prd.env)
+#   cloud/gcp/deploy.sh demo-prd   # another install (using demo-prd.env)
 # Reads cloud/gcp/<name>.env. Needs gcloud, signed in: the image is built on
 # Cloud Build, not on this computer. Run setup.sh once before the first deploy.
 #
@@ -16,6 +16,7 @@
 #   -o pipefail   a pipeline fails if any command in it fails
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+
 # shellcheck source=cloud/gcp/_common.sh
 . cloud/gcp/_common.sh
 load_settings deploy.sh "${1:-}" PROJECT REGION DATABASE_SERVICE
@@ -29,14 +30,17 @@ branch="$(git branch --show-current)"
 changes="$(git status --porcelain)"
 [ -z "$changes" ] || version="$version-dirty"
 image="$REGION-docker.pkg.dev/$PROJECT/eocalert/eocalert:$version"
+
 # gcloud projects describe <project>: the project's details.
 #   --format='value(projectNumber)'   print only its number
 number="$(gcloud projects describe "$PROJECT" --format='value(projectNumber)')" ||
   fail "Couldn't read $PROJECT: check the project ID in $settings."
+
 # Cloud Run's own address, known before the first deploy.
 run_host="$service-$number.$REGION.run.app"
 hosts="$run_host${HOST:+,$HOST}"
 origins="https://$run_host${HOST:+,https://$HOST}"
+
 # With Cloud SQL, Cloud Run attaches the instance and reaches it through a local
 # socket under /cloudsql, as the user setup.sh made. With Neon, sql stays empty.
 database="$DATABASE_HOST"
@@ -48,6 +52,7 @@ if [ "$DATABASE_SERVICE" = cloud_sql ]; then
   database="the Cloud SQL instance eocalert"
   sql="--set-cloudsql-instances=$connection"
 fi
+
 # gcloud run services describe <service>: fails if it doesn't exist yet, which
 # means this is the first deploy.
 #   "$r" "$p"   the region and project
@@ -71,7 +76,10 @@ confirm
 # The app's settings, the same for the migrations and the service. The secrets come
 # from Secret Manager instead. A file, because some values contain commas.
 settings_file="$(mktemp)"
+
+# trap: delete the file however the script ends, even after Ctrl-C.
 trap 'rm -f "$settings_file"' EXIT
+
 cat >"$settings_file" <<EOF
 APP_ENV: "$mode"
 ALLOWED_HOSTS: "$hosts"
@@ -94,14 +102,17 @@ newest() {
   gcloud secrets versions list "$1" --filter=state:ENABLED --sort-by=~createTime \
     --limit=1 --format='value(name.basename())' "$p"
 }
+
 key_version="$(newest secret-key)"
 password_version="$(newest database-password)"
 [ -n "$key_version" ] && [ -n "$password_version" ] ||
   fail "Couldn't find the secrets: run cloud/gcp/setup.sh $environment, or add a version in Secret Manager."
+
 secrets="SECRET_KEY=secret-key:$key_version,DATABASE_PASSWORD=database-password:$password_version"
 
 step "Building version $version on Cloud Build"
 echo "This takes a few minutes. The build's lines show here as it runs."
+
 # gcloud builds submit: upload this folder (without what .gitignore lists) and build
 # the image on Google's servers, from the Dockerfile, then store it.
 #   --tag                       the image's name and version
@@ -133,6 +144,7 @@ run gcloud run jobs deploy "$job" --image="$image" --service-account="$runner" \
   --env-vars-file="$settings_file" --set-secrets="$secrets" ${sql:+"$sql"} \
   --command=python --args=manage.py,migrate,--noinput \
   --tasks=1 --max-retries=0 --task-timeout=10m "$r" "$p"
+
 # gcloud run jobs execute <job>: run the migrations now.
 #   --wait      until they finish, and fail if they fail
 #   "$r" "$p"   the region and project
@@ -158,6 +170,7 @@ run gcloud run deploy "$service" --image="$image" --service-account="$runner" \
   --no-invoker-iam-check --min-instances="$MIN_INSTANCES" --max-instances="$MAX_INSTANCES" \
   --cpu=1 --memory=512Mi --cpu-boost "$r" "$p" ||
   fail "The migrations were applied, but the new version didn't start: the previous one still serves."
+
 # gcloud run services update-traffic <service>: all traffic to the new version,
 # even after a rollback.
 #   --to-latest     the newest version
