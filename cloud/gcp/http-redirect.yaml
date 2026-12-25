@@ -1,5 +1,7 @@
 # The load balancer's second URL map, for load_balancer.sh: every http:// request
-# is sent to the same address with https://, as a permanent redirect.
+# is sent to the same address with https://, as a permanent redirect. The name must
+# match the one load_balancer.sh imports it as.
+name: eocalert-http
 defaultUrlRedirect:
   httpsRedirect: true
   redirectResponseCode: MOVED_PERMANENTLY_DEFAULT
