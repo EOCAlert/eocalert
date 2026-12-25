@@ -80,10 +80,11 @@ EOF
   fi
 
   step "The app: reachable at its own address again"
-  # gcloud run services update <service>: change one of the service's settings.
-  #   --ingress=all   accept requests from anywhere, including https://$run_host
-  #   "$r" "$p"       the region and project
-  run gcloud run services update eocalert --ingress=all "$r" "$p"
+  # gcloud run services update <service>: change some of the service's settings.
+  #   --ingress=all                             accept requests from anywhere, including https://$run_host
+  #   --update-env-vars=TRUSTED_PROXY_COUNT=1   no load balancer adding its address any more
+  #   "$r" "$p"                                 the region and project
+  run gcloud run services update eocalert --ingress=all --update-env-vars=TRUSTED_PROXY_COUNT=1 "$r" "$p"
 
   echo "Done: the load balancer is removed. The app is at https://$run_host"
   exit 0
@@ -103,8 +104,8 @@ It will:
   4. ask Google for a certificate for $HOST, which it issues once the CNAME
      record below is added, and renews by itself
   5. send https://$HOST to the Cloud Run service eocalert, and http:// to https://
-  6. close the app's own address (https://$run_host), so everything goes
-     through the load balancer
+  6. once the certificate is ACTIVE, close the app's own address
+     (https://$run_host), so everything goes through the load balancer
   7. show the two DNS records to add
 
 It skips what already exists. The forwarding rules and the IP address are billed
@@ -268,12 +269,27 @@ else
     --target-http-proxy-region="$REGION" --ports=80 "$r" "$p"
 fi
 
+# The certificate's state: ACTIVE once Google has issued it.
+#   --location                       the region
+#   --format='value(managed.state)'  print only the state
+#   "$p"                             the project
+state="$(gcloud certificate-manager certificates describe eocalert --location="$REGION" \
+  --format='value(managed.state)' "$p")"
+
 step "The app: only through the load balancer"
-# gcloud run services update <service>: change one of the service's settings.
-#   --ingress=internal-and-cloud-load-balancing   only the load balancer may reach
-#                                                  it, so https://$run_host stops working
-#   "$r" "$p"                                      the region and project
-run gcloud run services update eocalert --ingress=internal-and-cloud-load-balancing "$r" "$p"
+if [ "$state" = ACTIVE ]; then
+  # gcloud run services update <service>: change some of the service's settings.
+  #   --ingress=internal-and-cloud-load-balancing   only the load balancer may reach
+  #                                                  it, so https://$run_host stops working
+  #   --update-env-vars=TRUSTED_PROXY_COUNT=2       the load balancer adds its own address
+  #                                                  to X-Forwarded-For, after the visitor's
+  #   "$r" "$p"                                      the region and project
+  run gcloud run services update eocalert --ingress=internal-and-cloud-load-balancing \
+    --update-env-vars=TRUSTED_PROXY_COUNT=2 "$r" "$p"
+else
+  echo "Not yet: the certificate is $state, so https://$run_host stays open."
+  echo
+fi
 
 # The two DNS records: the IP address, and the DNS authorization's CNAME.
 #   --format='value(…)'   print only these fields
@@ -298,9 +314,13 @@ certificate:
   A       $HOST   $ip
   CNAME   $cname_name   $cname_data
 
-The certificate is usually issued within an hour of the CNAME record. To check
-(ACTIVE when it's ready):
+EOF
+[ "$state" = ACTIVE ] && exit 0
+cat <<EOF
+
+The certificate is usually issued within an hour of the CNAME record. Until then,
+https://$HOST shows a certificate error. To check (ACTIVE when it's ready):
   gcloud certificate-manager certificates describe eocalert --location=$REGION --format='value(managed.state)' $p
 
-Until then, https://$HOST shows a certificate error.
+Then run cloud/gcp/load_balancer.sh $environment again, to close https://$run_host.
 EOF

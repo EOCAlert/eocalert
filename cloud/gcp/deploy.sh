@@ -57,16 +57,27 @@ fi
 first=""
 gcloud run services describe "$service" "$r" "$p" >/dev/null 2>&1 || first=yes
 
-# With load_balancer: whether load_balancer.sh has made it yet. Until then, the app
-# is reached at its own run.app address, and accepts requests from anywhere.
-# gcloud compute forwarding-rules describe <rule>: fails if it doesn't exist.
-#   --quiet     never ask, such as to turn on Compute Engine
-#   "$r" "$p"   the region and project
+# With load_balancer: whether it's in front yet, meaning load_balancer.sh made the
+# IP address and the certificate is ACTIVE. Until then, the app is reached at its own
+# run.app address, and accepts requests from anywhere. Once it's in front, the load
+# balancer adds a second address to X-Forwarded-For, so TRUSTED_PROXY_COUNT is 2.
+# The two change together: with 2 while run.app is open, visitors could fake their
+# address there.
+# gcloud compute addresses describe <address>: fails if it doesn't exist.
+# gcloud certificate-manager certificates describe <name>: prints its state.
+#   --quiet                          never ask, such as to turn on Compute Engine
+#   --location                       the region
+#   --format='value(managed.state)'  print only the state
+#   "$r" "$p"                        the region and project
 address="https://${HOST:-$run_host}"
 ingress=all
+proxies=1
 if [ "$DOMAIN_ROUTING" = load_balancer ]; then
-  if gcloud compute forwarding-rules describe eocalert-https --quiet "$r" "$p" >/dev/null 2>&1; then
+  if gcloud compute addresses describe eocalert --quiet "$r" "$p" >/dev/null 2>&1 &&
+    [ "$(gcloud certificate-manager certificates describe eocalert --quiet --location="$REGION" \
+      --format='value(managed.state)' "$p" 2>/dev/null)" = ACTIVE ]; then
     ingress=internal-and-cloud-load-balancing
+    proxies=2
   else
     address="https://$run_host"
   fi
@@ -94,7 +105,7 @@ cat >"$settings_file" <<EOF
 APP_ENV: "$mode"
 ALLOWED_HOSTS: "$hosts"
 CSRF_TRUSTED_ORIGINS: "$origins"
-TRUSTED_PROXY_COUNT: "1"
+TRUSTED_PROXY_COUNT: "$proxies"
 DATABASE_NAME: "eocalert"
 DATABASE_USER: "$DATABASE_USER"
 DATABASE_HOST: "$DATABASE_HOST"
@@ -174,7 +185,7 @@ step "Starting version $version"
 #   --set-secrets            the secrets, from Secret Manager
 #   --set-cloudsql-instances with Cloud SQL only: attach the instance
 #   --no-invoker-iam-check   public, since EOCAlert does its own sign-in
-#   --ingress                all, or only through the load balancer once it exists
+#   --ingress                all, or only through the load balancer once it's in front
 #   --min-instances          the fewest copies: 0 scales to zero when unused
 #   --max-instances          the most copies, to cap the cost
 #   --cpu=1                  one processor per copy
