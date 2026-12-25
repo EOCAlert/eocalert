@@ -276,8 +276,11 @@ fi
 state="$(gcloud certificate-manager certificates describe eocalert --location="$REGION" \
   --format='value(managed.state)' "$p")"
 
+# Not with a new IP address either, such as after remove: until the A record points
+# to it, https://$HOST doesn't work.
 step "The app: only through the load balancer"
-if [ "$state" = ACTIVE ]; then
+closed=""
+if [ "$state" = ACTIVE ] && [ -z "$new_ip" ]; then
   # gcloud run services update <service>: change some of the service's settings.
   #   --ingress=internal-and-cloud-load-balancing   only the load balancer may reach
   #                                                  it, so https://$run_host stops working
@@ -286,6 +289,10 @@ if [ "$state" = ACTIVE ]; then
   #   "$r" "$p"                                      the region and project
   run gcloud run services update eocalert --ingress=internal-and-cloud-load-balancing \
     --update-env-vars=TRUSTED_PROXY_COUNT=2 "$r" "$p"
+  closed=yes
+elif [ "$state" = ACTIVE ]; then
+  echo "Not yet: the IP address is new, so https://$run_host stays open."
+  echo
 else
   echo "Not yet: the certificate is $state, so https://$run_host stays open."
   echo
@@ -315,12 +322,11 @@ certificate:
   CNAME   $cname_name   $cname_data
 
 EOF
-[ "$state" = ACTIVE ] && exit 0
-cat <<EOF
-
+[ -z "$closed" ] || exit 0
+[ "$state" = ACTIVE ] || cat <<EOF
 The certificate is usually issued within an hour of the CNAME record. Until then,
 https://$HOST shows a certificate error. To check (ACTIVE when it's ready):
   gcloud certificate-manager certificates describe eocalert --location=$REGION --format='value(managed.state)' $p
 
-Then run cloud/gcp/load_balancer.sh $environment again, to close https://$run_host.
 EOF
+echo "Once https://$HOST works, run cloud/gcp/load_balancer.sh $environment again, to close https://$run_host."

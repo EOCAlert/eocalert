@@ -72,14 +72,17 @@ gcloud run services describe "$service" "$r" "$p" >/dev/null 2>&1 || first=yes
 address="https://${HOST:-$run_host}"
 ingress=all
 proxies=1
+not_active=""
 if [ "$DOMAIN_ROUTING" = load_balancer ]; then
-  if gcloud compute addresses describe eocalert --quiet "$r" "$p" >/dev/null 2>&1 &&
-    [ "$(gcloud certificate-manager certificates describe eocalert --quiet --location="$REGION" \
-      --format='value(managed.state)' "$p" 2>/dev/null)" = ACTIVE ]; then
+  if ! gcloud compute addresses describe eocalert --quiet "$r" "$p" >/dev/null 2>&1; then
+    address="https://$run_host"
+  elif [ "$(gcloud certificate-manager certificates describe eocalert --quiet --location="$REGION" \
+    --format='value(managed.state)' "$p" 2>/dev/null)" = ACTIVE ]; then
     ingress=internal-and-cloud-load-balancing
     proxies=2
   else
     address="https://$run_host"
+    not_active=yes
   fi
 fi
 
@@ -92,6 +95,8 @@ It will:
   3. if they succeed, start the new version at $address
 
 EOF
+[ -z "$not_active" ] ||
+  printf "WARNING: THE CERTIFICATE ISN'T ACTIVE, OR GCLOUD COULDN'T CHECK IT, SO RUN.APP STAYS OPEN.\n\n"
 confirm
 
 # The app's settings, the same for the migrations and the service. The secrets come
