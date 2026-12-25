@@ -230,7 +230,7 @@ if ! exists compute target-https-proxies describe eocalert-https "$r"; then
   #   --certificate-manager-certificates  the certificate above
   #   "$r" "$p"                           the region and project
   run gcloud compute target-https-proxies create eocalert-https --url-map=eocalert \
-    --certificate-manager-certificates="projects/$PROJECT_ID/locations/$REGION/certificates/eocalert" "$r" "$p"
+    --certificate-manager-certificates=eocalert "$r" "$p"
 fi
 if exists compute forwarding-rules describe eocalert-https "$r"; then
   already
