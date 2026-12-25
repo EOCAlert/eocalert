@@ -10,6 +10,7 @@
 #
 # A job can't answer questions, so shell needs -c, and dbshell and changepassword
 # can't run. createsuperuser asks here instead, then passes the answers on.
+# A command is stopped after 10 minutes, the job's limit (set by deploy.sh).
 # It uses the last deployed version: after a rollback, deploy again first.
 # Don't run it during a deploy: the deploy changes the same job.
 
@@ -64,12 +65,15 @@ env_flag=""
 if [ "$1" = createsuperuser ]; then
   read -rp "Email: " email
   read -rp "Name: " name
-  read -rsp "Password (at least 8 characters): " password
+  read -rsp "Password (at least 12 characters): " password
   echo
   read -rsp "The password again: " again
   echo
   [ "$password" = "$again" ] || fail "The passwords didn't match."
-  [ "${#password}" -ge 8 ] || fail "The password must be at least 8 characters."
+
+  # With --noinput, createsuperuser skips Django's password rules (such as
+  # refusing common passwords), so only the length is checked, here.
+  [ "${#password}" -ge 12 ] || fail "The password must be at least 12 characters."
 
   # With --noinput, Django reads the answers from these settings.
   args="$args;;--noinput"
