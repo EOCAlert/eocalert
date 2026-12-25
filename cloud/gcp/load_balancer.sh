@@ -227,7 +227,8 @@ if ! exists compute target-https-proxies describe eocalert-https "$r"; then
   # gcloud compute target-https-proxies create <proxy>: decrypts HTTPS with the
   # certificate, then follows the URL map.
   #   --url-map                           the map above
-  #   --certificate-manager-certificates  the certificate above
+  #   --certificate-manager-certificates  the certificate above, by name only (gcloud
+  #                                       adds the projects/…/locations/… path)
   #   "$r" "$p"                           the region and project
   run gcloud compute target-https-proxies create eocalert-https --url-map=eocalert \
     --certificate-manager-certificates=eocalert "$r" "$p"
@@ -252,7 +253,7 @@ fi
 step "HTTP: http://$HOST, sent to https://"
 if ! exists compute url-maps describe eocalert-http "$r"; then
   # gcloud compute url-maps import <map>: a map that only redirects to https://.
-  #   --source   its settings, in http-redirect.yaml
+  #   --source   its settings, in http-redirect.yaml (whose name: must match)
   #   --quiet    don't ask to confirm
   #   "$r" "$p"  the region and project
   run gcloud compute url-maps import eocalert-http --source=cloud/gcp/http-redirect.yaml --quiet "$r" "$p"
@@ -319,16 +320,10 @@ cname_name="$(gcloud certificate-manager dns-authorizations describe eocalert --
 cname_data="$(gcloud certificate-manager dns-authorizations describe eocalert --location="$REGION" \
   --format='value(dnsResourceRecord.data)' "$p")"
 
-if [ -n "$new_ip" ]; then
-  echo "Done. The IP address is new: add these two records at your DNS provider, or"
-  echo "update the A record if you had one."
-else
-  echo "Done. The IP address is the same as before: nothing to change in your DNS if"
-  echo "you added these records already."
-fi
 cat <<EOF
-With Cloudflare, both DNS only (grey cloud), so Google can issue and renew the
-certificate:
+Done. Add these two records at your DNS provider if they aren't there yet. If the
+IP address is new, update the A record. With Cloudflare, both DNS only (grey
+cloud), so Google can issue and renew the certificate:
 
   A       $HOST   $ip
   CNAME   $cname_name   $cname_data
