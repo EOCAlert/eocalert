@@ -51,8 +51,8 @@ if [ "$DATABASE_SERVICE" = cloud_sql ]; then
   sql="--set-cloudsql-instances=$connection"
 fi
 
-# The service's ingress: who may reach it. Only load_balancer.sh changes it, so a
-# deploy keeps it. Empty if the service doesn't exist yet: the first deploy.
+# The service's ingress: who may reach it. Only load_balancer.sh changes it: a deploy
+# keeps it, and a first deploy gets all. Empty if the service doesn't exist yet.
 # gcloud run services describe <service>: fails if it doesn't exist.
 #   --format='value(…)'   print only the ingress
 #   "$r" "$p"             the region and project
@@ -174,7 +174,6 @@ step "Starting version $version"
 #   --set-secrets            the secrets, from Secret Manager
 #   --set-cloudsql-instances with Cloud SQL only: attach the instance
 #   --no-invoker-iam-check   public, since EOCAlert does its own sign-in
-#   --ingress                as before (load_balancer.sh sets it), or all on the first deploy
 #   --min-instances          the fewest copies: 0 scales to zero when unused
 #   --max-instances          the most copies, to cap the cost
 #   --cpu=1                  one processor per copy
@@ -183,7 +182,7 @@ step "Starting version $version"
 #   "$r" "$p"                the region and project
 run gcloud run deploy "$service" --image="$image" --service-account="$runner" \
   --env-vars-file="$settings_file" --set-secrets="$secrets" ${sql:+"$sql"} \
-  --no-invoker-iam-check --ingress="${ingress:-all}" --min-instances="$MIN_INSTANCES" --max-instances="$MAX_INSTANCES" \
+  --no-invoker-iam-check --min-instances="$MIN_INSTANCES" --max-instances="$MAX_INSTANCES" \
   --cpu=1 --memory=512Mi --cpu-boost "$r" "$p" ||
   fail "The migrations were applied, but the new version didn't start: the previous one still serves."
 
