@@ -299,8 +299,7 @@ if [ "$state" = ACTIVE ] && [ -z "$new_ip" ]; then
     --update-env-vars=TRUSTED_PROXY_COUNT=2 "$r" "$p"
   closed=yes
 elif [ "$state" = ACTIVE ]; then
-  echo "Not yet: the IP address is new, so https://$run_host stays open. Don't deploy until"
-  echo "the A record is updated: deploy.sh would close it."
+  echo "Not yet: the IP address is new, so https://$run_host stays open."
   echo
 else
   echo "Not yet: the certificate is $state, so https://$run_host stays open."
@@ -340,3 +339,4 @@ https://$HOST shows a certificate error. To check (ACTIVE when it's ready):
 
 EOF
 echo "Once https://$HOST works, run cloud/gcp/load_balancer.sh $environment again, to close https://$run_host."
+echo "Don't deploy until then: deploy.sh would close it as soon as the certificate is ACTIVE."
