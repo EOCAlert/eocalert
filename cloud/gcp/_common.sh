@@ -1,5 +1,5 @@
-# Shared by setup.sh, deploy.sh and manage.sh: reads and checks an environment's
-# settings, and shows each step. Not run on its own.
+# Shared by setup.sh, deploy.sh, manage.sh, stop.sh and start.sh: reads and
+# checks an environment's settings, and shows each step. Not run on its own.
 # shellcheck shell=bash
 # shellcheck disable=SC2034  # the settings and helpers are used by the scripts
 

@@ -275,7 +275,7 @@ class CloudScriptSettingsTests(SimpleTestCase):
             "DATABASE_TIER": "db-f1-micro",
             "DOMAIN_ROUTING": "load_balancer",
         }
-        for script in ("setup.sh", "deploy.sh", "manage.sh"):
+        for script in ("setup.sh", "deploy.sh", "manage.sh", "stop.sh", "start.sh"):
             with self.subTest(script=script):
                 result = self.load("prd", script=script, **standard)
                 self.assertEqual(result.returncode, 0, result.stderr)
