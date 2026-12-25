@@ -65,9 +65,9 @@ env_flag=""
 if [ "$1" = createsuperuser ]; then
   read -rp "Email: " email
   read -rp "Name: " name
-  read -rsp "Password (at least 12 characters): " password
+  IFS= read -rsp "Password (at least 12 characters): " password
   echo
-  read -rsp "The password again: " again
+  IFS= read -rsp "The password again: " again
   echo
   [ "$password" = "$again" ] || fail "The passwords didn't match."
 
