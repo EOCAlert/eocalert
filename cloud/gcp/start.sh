@@ -25,7 +25,7 @@ It will:
 EOF
 [ "$DATABASE_SERVICE" != cloud_sql ] || echo "  - start the Cloud SQL instance eocalert, which takes a few minutes"
 cat <<EOF
-  - keep $MIN_INSTANCES copies of the app running (MIN_INSTANCES in $settings)
+  - set the copies of the app always running to $MIN_INSTANCES (MIN_INSTANCES in $settings)
 
 It runs the version already deployed, with no new build.
 
@@ -42,7 +42,7 @@ if [ "$DATABASE_SERVICE" = cloud_sql ]; then
   run gcloud sql instances patch eocalert --activation-policy=ALWAYS --quiet "$p"
 fi
 
-step "The app: $MIN_INSTANCES copies kept running"
+step "The app: always running copies set to $MIN_INSTANCES"
 # gcloud run services update <service>: change one of the service's settings.
 #   --min-instances   the fewest copies, from the settings file
 #   "$r" "$p"         the region and project
