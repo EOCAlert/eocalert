@@ -123,16 +123,6 @@ fi
 run gcloud storage buckets update "gs://$builds" --lifecycle-file=cloud/gcp/builds-lifecycle.json \
   --format=none "$p"
 
-# gcloud secrets create <name>: a new secret, with what's piped in as its value.
-#   --data-file=-                       read the value from the pipe, never the command line
-#   --replication-policy=user-managed   keep it only in the locations below
-#   --locations                         the region
-#   "$p"                                the project
-store_secret() {
-  run gcloud secrets create "$1" --data-file=- --replication-policy=user-managed \
-    --locations="$REGION" "$p"
-}
-
 # gcloud secrets describe <name>: fails if it doesn't exist yet.
 #   "$p"   the project
 has_secret() { gcloud secrets describe "$1" "$p" >/dev/null 2>&1; }

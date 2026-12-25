@@ -1,16 +1,18 @@
 #!/usr/bin/env bash
-# Run a Django management command against one environment's database on Google
-# Cloud, from this computer, with the live service's code and settings.
-#   cloud/gcp/manage.sh prd createsuperuser
-#   cloud/gcp/manage.sh stg showmigrations
-#   cloud/gcp/manage.sh prd shell -c "$(cat fix.py)"
-#   cloud/gcp/manage.sh demo-prd createsuperuser  another install
-# Reads the project and region from cloud/gcp/<name>.env, and the rest
-# from the live service. Needs gcloud, signed in, and Docker running.
+# Run a Django management command on one environment on Google Cloud, in the job
+# deploy.sh made (eocalert-manage), with the live code, settings and database.
+#   cloud/gcp/manage.sh prd createsuperuser             # the first admin
+#   cloud/gcp/manage.sh stg showmigrations              # which migrations have run
+#   cloud/gcp/manage.sh prd shell -c "$(cat fix.py)"    # a Python script
+#   cloud/gcp/manage.sh demo-prd createsuperuser        # another install (using demo-prd.env)
+# Reads cloud/gcp/<name>.env. Needs gcloud, signed in. The command runs on Google's
+# servers, so the secrets never leave Google, and its output shows when it ends.
 #
-# The secrets are passed to Docker by name only, so they never appear on screen.
-# It uses the newest deployed version: after a rollback, deploy again first.
-# Don't run it during a deploy: the code and the database could briefly differ.
+# A job can't answer questions, so shell needs -c, and dbshell and changepassword
+# can't run. createsuperuser asks here instead, then passes the answers on.
+# A command is stopped after 10 minutes, the job's limit (set by deploy.sh).
+# It uses the last deployed version: after a rollback, deploy again first.
+# Don't run it during a deploy: the deploy changes the same job.
 
 # set: how bash runs this script.
 #   -e            stop at the first command that fails (not one tested by if, &&, ||, or !)
@@ -18,69 +20,111 @@
 #   -o pipefail   a pipeline fails if any command in it fails
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+
 # shellcheck source=cloud/gcp/_common.sh
 . cloud/gcp/_common.sh
-[ "$#" -ge 2 ] || fail "Usage: cloud/gcp/manage.sh <name> <command>, such as: cloud/gcp/manage.sh demo-prd createsuperuser"
+[ "$#" -ge 2 ] || fail "Usage: cloud/gcp/manage.sh <name> <command>, such as: cloud/gcp/manage.sh demo-prd showmigrations"
 load_settings manage.sh "$1" PROJECT_ID REGION DATABASE_SERVICE
 shift
-check_tools docker
+check_tools
 
-# gcloud run services describe eocalert: the live service's image and settings, one
-# per line: image|name|value|secret version.
-#   --flatten   one line per setting
-#   --format    which fields to print, separated by |
+case "$1" in
+  dbshell) fail "dbshell needs someone typing, which a job can't do: use the SQL editor in the Neon or Cloud SQL console." ;;
+  changepassword) fail "changepassword needs someone typing, which a job can't do: change it in the admin screens." ;;
+  shell) [[ " $* " == *" -c "* ]] || fail "shell needs someone typing, which a job can't do: pass the code with -c." ;;
+esac
+
+job=eocalert-manage
+database="$DATABASE_HOST"
+[ "$DATABASE_SERVICE" != cloud_sql ] || database="the Cloud SQL instance eocalert"
+
+# gcloud run jobs describe <job>: fails if deploy.sh hasn't made it yet.
 #   "$r" "$p"   the region and project
-container='spec.template.spec.containers[0]'
-live="$(gcloud run services describe eocalert --flatten="$container.env[]" \
-  --format="value[separator='|']($container.image,$container.env.name,$container.env.value,$container.env.valueFrom.secretKeyRef.key)" \
-  "$r" "$p")" || fail "EOCAlert isn't deployed in $PROJECT_ID yet: run cloud/gcp/deploy.sh first."
-settings_args=()
-image="" key_version="" password_version="" database=""
-while IFS='|' read -r line_image name value version; do
-  image="$line_image"
-  case "$name" in
-    SECRET_KEY) key_version="$version" ;;
-    DATABASE_PASSWORD) password_version="$version" ;;
-    *) settings_args+=(-e "$name=$value") ;;
-  esac
-  [ "$name" != DATABASE_HOST ] || database="$value"
-done <<<"$live"
-[ -n "$image" ] && [ -n "$key_version" ] && [ -n "$password_version" ] ||
-  fail "Couldn't read the live service's settings."
+gcloud run jobs describe "$job" "$r" "$p" >/dev/null 2>&1 ||
+  fail "There's no $job job in $PROJECT_ID yet: run cloud/gcp/deploy.sh $environment first."
 
 cat <<EOF
 EOCAlert command for $PROJECT_ID, as $account:
 
   python manage.py $*
 
-It runs on this computer, with the live code ($image),
+It runs on Google Cloud, in the $job job, with the last deployed version,
 against the live $environment database ($database).
 
 EOF
 confirm
 
-# gcloud auth configure-docker <registry>: let Docker download with your gcloud sign-in.
-#   --quiet   don't ask to confirm
-run gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
-# gcloud secrets versions access <version>: print a secret's value. Read into this
-# script only, and handed to docker run alone.
-#   --secret   which secret
-#   "$p"       the project
-secret_key="$(gcloud secrets versions access "$key_version" --secret=secret-key "$p")"
-database_password="$(gcloud secrets versions access "$password_version" --secret=database-password "$p")"
-tty_flag=""
-[ ! -t 0 ] || tty_flag="-t"
+# The command, for gcloud: its parts joined with ;; instead of commas (^;;^ says
+# so), so a part may contain commas, as Python code often does.
+args="^;;^manage.py"
+for arg in "$@"; do args="$args;;$arg"; done
+env_flag=""
 
-printf '$ docker run … %s python manage.py %s\n\n' "$image" "$*"
-# docker run <image> python manage.py: the command, in a throwaway container.
-#   --rm                       delete the container afterwards
-#   -i                         pass on what's typed or piped
-#   $tty_flag                  -t when there's a terminal, for prompts such as createsuperuser
-#   --platform linux/amd64     Google's servers' kind: a Mac imitates it, so it's slower, but exact
-#   "${settings_args[@]}"      the live settings, each as -e NAME=value
-#   -e SECRET_KEY              the secrets, by name only, so they never show
-#   -e DATABASE_PASSWORD       (the same)
-# shellcheck disable=SC2086  # $tty_flag is empty or one flag
-SECRET_KEY="$secret_key" DATABASE_PASSWORD="$database_password" \
-  docker run --rm -i $tty_flag --platform linux/amd64 "${settings_args[@]}" \
-  -e SECRET_KEY -e DATABASE_PASSWORD "$image" python manage.py "$@"
+# createsuperuser: ask here, then pass the email and name as settings, and the
+# password through a secret that lasts only for this run.
+if [ "$1" = createsuperuser ]; then
+  read -rp "Email: " email
+  read -rp "Name: " name
+  IFS= read -rsp "Password (at least 12 characters): " password
+  echo
+  IFS= read -rsp "The password again: " again
+  echo
+  [ "$password" = "$again" ] || fail "The passwords didn't match."
+
+  # With --noinput, createsuperuser skips Django's password rules (such as
+  # refusing common passwords), so only the length is checked, here.
+  [ "${#password}" -ge 12 ] || fail "The password must be at least 12 characters."
+
+  # With --noinput, Django reads the answers from these settings.
+  args="$args;;--noinput"
+  env_flag="--update-env-vars=^;;^DJANGO_SUPERUSER_EMAIL=$email;;DJANGO_SUPERUSER_NAME=$name"
+
+  # Afterwards, however the script ends: take the secret off the job, then delete it.
+  #   --remove-secrets   take this setting off the job
+  #   --quiet            don't ask to confirm the delete
+  cleanup() {
+    run gcloud run jobs update "$job" --remove-secrets=DJANGO_SUPERUSER_PASSWORD "$r" "$p" || true
+    run gcloud secrets delete first-admin-password --quiet "$p" || true
+  }
+
+  # trap: run cleanup however the script ends, even after Ctrl-C.
+  trap cleanup EXIT
+
+  printf %s "$password" | store_secret first-admin-password
+
+  # gcloud secrets add-iam-policy-binding <secret>: let eocalert-run read only this secret.
+  #   --member        the account the job runs as
+  #   --role          read the secret's value
+  #   --format=none   print nothing when it works
+  #   "$p"            the project
+  run gcloud secrets add-iam-policy-binding first-admin-password --member="serviceAccount:$runner" \
+    --role=roles/secretmanager.secretAccessor --format=none "$p"
+
+  # gcloud run jobs update <job>: give the job the password, as the setting Django reads.
+  #   --update-secrets   the setting, from the secret's first version
+  #   "$r" "$p"          the region and project
+  run gcloud run jobs update "$job" --update-secrets=DJANGO_SUPERUSER_PASSWORD=first-admin-password:1 "$r" "$p"
+fi
+
+start="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+
+# gcloud run jobs execute <job>: run the command now, instead of the migrations.
+#   --args              the command, for this run only
+#   $env_flag           with createsuperuser: the email and name, for this run only
+#   --wait              until it ends, and fail if the command fails
+#   "$r" "$p"           the region and project
+status=0
+run gcloud run jobs execute "$job" --args="$args" ${env_flag:+"$env_flag"} --wait "$r" "$p" || status=$?
+
+# Cloud Logging takes a few seconds to receive the command's last lines.
+sleep 10
+
+step "What the command printed"
+# gcloud logging read <filter>: the job's output since the run started.
+#   --order=asc   oldest first, as it was printed
+#   --format      only the text
+#   "$p"          the project
+gcloud logging read "resource.type=cloud_run_job AND resource.labels.job_name=$job AND timestamp>=\"$start\" AND (log_id(\"run.googleapis.com/stdout\") OR log_id(\"run.googleapis.com/stderr\"))" \
+  --order=asc --format='value(textPayload)' "$p"
+
+[ "$status" -eq 0 ] || fail "The command failed: see what it printed above."

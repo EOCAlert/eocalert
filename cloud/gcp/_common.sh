@@ -3,8 +3,6 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2034  # the settings and helpers are used by the scripts
 
-export DOCKER_CLI_HINTS=false
-
 # Reads cloud/gcp/<name>.env and checks it, before anything changes. The name is
 # stg, prd, or ends in -stg or -prd, such as demo-prd, which sets the mode.
 #   load_settings <script name> <name> <settings this script needs>
@@ -66,11 +64,7 @@ load_settings() {
   case "$DATABASE_SERVICE" in
     neon) [ -n "$DATABASE_HOST" ] && [ -n "$DATABASE_USER" ] ||
       fail "With neon, set DATABASE_HOST and DATABASE_USER in $settings." ;;
-    cloud_sql)
-      [ -n "$DATABASE_TIER" ] || fail "With cloud_sql, set DATABASE_TIER in $settings."
-      # manage.sh can't reach Cloud SQL yet (it needs the Cloud SQL Auth Proxy).
-      [ "$script" != manage.sh ] || fail "DATABASE_SERVICE=cloud_sql isn't built yet for $script: use neon for now."
-      ;;
+    cloud_sql) [ -n "$DATABASE_TIER" ] || fail "With cloud_sql, set DATABASE_TIER in $settings." ;;
     *) fail "DATABASE_SERVICE in $settings must be neon or cloud_sql." ;;
   esac
 
@@ -116,9 +110,6 @@ load_settings() {
 # Checks the tools, and sets account to whoever is signed in.
 check_tools() {
   command -v gcloud >/dev/null || fail "Install gcloud first: see the book, Chapter 27."
-  if [ "${1:-}" = docker ] && ! docker info >/dev/null 2>&1; then
-    fail "Start Docker Desktop, then run this again."
-  fi
   account="$(gcloud config get account 2>/dev/null)"
   [ -n "$account" ] || fail "Sign in first: gcloud auth login"
 
@@ -158,4 +149,14 @@ run() {
   "$@" || status=$?
   echo
   return "$status"
+}
+
+# gcloud secrets create <name>: a new secret, with what's piped in as its value.
+#   --data-file=-                       read the value from the pipe, never the command line
+#   --replication-policy=user-managed   keep it only in the locations below
+#   --locations                         the region
+#   "$p"                                the project
+store_secret() {
+  run gcloud secrets create "$1" --data-file=- --replication-policy=user-managed \
+    --locations="$REGION" "$p"
 }
