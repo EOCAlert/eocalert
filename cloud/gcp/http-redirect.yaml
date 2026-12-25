@@ -1,0 +1,5 @@
+# The load balancer's second URL map, for load_balancer.sh: every http:// request
+# is sent to the same address with https://, as a permanent redirect.
+defaultUrlRedirect:
+  httpsRedirect: true
+  redirectResponseCode: MOVED_PERMANENTLY_DEFAULT

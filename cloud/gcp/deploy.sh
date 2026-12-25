@@ -57,16 +57,30 @@ fi
 first=""
 gcloud run services describe "$service" "$r" "$p" >/dev/null 2>&1 || first=yes
 
+# With load_balancer: whether load_balancer.sh has made it yet. Until then, the app
+# is reached at its own run.app address, and accepts requests from anywhere.
+# gcloud compute forwarding-rules describe <rule>: fails if it doesn't exist.
+#   --quiet     never ask, such as to turn on Compute Engine
+#   "$r" "$p"   the region and project
+address="https://${HOST:-$run_host}"
+ingress=all
+if [ "$DOMAIN_ROUTING" = load_balancer ]; then
+  if gcloud compute forwarding-rules describe eocalert-https --quiet "$r" "$p" >/dev/null 2>&1; then
+    ingress=internal-and-cloud-load-balancing
+  else
+    address="https://$run_host"
+  fi
+fi
+
 cat <<EOF
 EOCAlert deploy to $PROJECT_ID, in $REGION, as $account
 
 It will:
   1. upload this folder, on branch ${branch:-(none)}, and build it on Cloud Build as version $version
   2. run the migrations on the $environment database ($database)
-  3. if they succeed, start the new version at https://${HOST:-$run_host}
+  3. if they succeed, start the new version at $address
 
 EOF
-[ "$DOMAIN_ROUTING" != load_balancer ] || printf 'WARNING: NO LOAD BALANCER YET (load_balancer.sh), SO USE https://%s UNTIL THEN.\n\n' "$run_host"
 confirm
 
 # The app's settings, the same for the migrations and the service. The secrets come
@@ -160,6 +174,7 @@ step "Starting version $version"
 #   --set-secrets            the secrets, from Secret Manager
 #   --set-cloudsql-instances with Cloud SQL only: attach the instance
 #   --no-invoker-iam-check   public, since EOCAlert does its own sign-in
+#   --ingress                all, or only through the load balancer once it exists
 #   --min-instances          the fewest copies: 0 scales to zero when unused
 #   --max-instances          the most copies, to cap the cost
 #   --cpu=1                  one processor per copy
@@ -168,7 +183,7 @@ step "Starting version $version"
 #   "$r" "$p"                the region and project
 run gcloud run deploy "$service" --image="$image" --service-account="$runner" \
   --env-vars-file="$settings_file" --set-secrets="$secrets" ${sql:+"$sql"} \
-  --no-invoker-iam-check --min-instances="$MIN_INSTANCES" --max-instances="$MAX_INSTANCES" \
+  --no-invoker-iam-check --ingress="$ingress" --min-instances="$MIN_INSTANCES" --max-instances="$MAX_INSTANCES" \
   --cpu=1 --memory=512Mi --cpu-boost "$r" "$p" ||
   fail "The migrations were applied, but the new version didn't start: the previous one still serves."
 
@@ -179,5 +194,5 @@ run gcloud run deploy "$service" --image="$image" --service-account="$runner" \
 #   "$r" "$p"       the region and project
 run gcloud run services update-traffic "$service" --to-latest --format=none "$r" "$p"
 
-echo "Done: version $version is live at https://${HOST:-$run_host}"
+echo "Done: version $version is live at $address"
 [ -z "$first" ] || printf '\nFirst deploy: if there is no Django superuser yet, create one with\ncloud/gcp/manage.sh %s createsuperuser\n' "$environment"
