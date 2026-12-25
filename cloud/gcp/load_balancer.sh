@@ -195,12 +195,20 @@ else
 fi
 if ! exists compute backend-services describe eocalert "$r"; then
   # gcloud compute backend-services create <backend>: what the load balancer sends
-  # requests to, then add-backend: the group above, inside it.
+  # requests to.
   #   --load-balancing-scheme=EXTERNAL_MANAGED   an external Application Load Balancer
-  #   --network-endpoint-group                   the group above
-  #   --network-endpoint-group-region            its region
   #   "$r" "$p"                                  the region and project
   run gcloud compute backend-services create eocalert --load-balancing-scheme=EXTERNAL_MANAGED "$r" "$p"
+fi
+# Checked on its own, so a run that stopped between the two commands is fixed by
+# running again.
+#   --format='value(backends)'   print only what's inside: empty until add-backend
+#   "$r" "$p"                    the region and project
+if [ -z "$(gcloud compute backend-services describe eocalert --format='value(backends)' "$r" "$p")" ]; then
+  # gcloud compute backend-services add-backend <backend>: the group above, inside it.
+  #   --network-endpoint-group          the group above
+  #   --network-endpoint-group-region   its region
+  #   "$r" "$p"                         the region and project
   run gcloud compute backend-services add-backend eocalert --network-endpoint-group=eocalert \
     --network-endpoint-group-region="$REGION" "$r" "$p"
 fi
@@ -302,6 +310,7 @@ fi
 # The two DNS records: the IP address, and the DNS authorization's CNAME.
 #   --format='value(…)'   print only these fields
 #   --location            the region
+#   "$r" "$p"             the region and project
 ip="$(gcloud compute addresses describe eocalert --format='value(address)' "$r" "$p")"
 cname_name="$(gcloud certificate-manager dns-authorizations describe eocalert --location="$REGION" \
   --format='value(dnsResourceRecord.name)' "$p")"
