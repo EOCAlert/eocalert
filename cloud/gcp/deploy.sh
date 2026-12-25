@@ -7,8 +7,9 @@
 # Reads cloud/gcp/<name>.env. Needs gcloud, signed in: the image is built on
 # Cloud Build, not on this computer. Run setup.sh once before the first deploy.
 #
-# Never run two deploys to the same environment at once: they share one
-# migration job, and the older code could end up on the newer database.
+# Never run two deploys to the same environment at once: they share one job
+# (eocalert-manage, also used by manage.sh), and the older code could end up on
+# the newer database.
 
 # set: how bash runs this script.
 #   -e            stop at the first command that fails (not one tested by if, &&, ||, or !)
@@ -23,7 +24,7 @@ load_settings deploy.sh "${1:-}" PROJECT_ID REGION DATABASE_SERVICE
 check_tools
 
 service=eocalert
-job=eocalert-migrate
+job=eocalert-manage
 version="$(date -u +%Y%m%d-%H%M%S)-$(git rev-parse --short HEAD)"
 [ -z "$changes" ] || version="$version-dirty"
 image="$REGION-docker.pkg.dev/$PROJECT_ID/eocalert/eocalert:$version"
@@ -127,7 +128,8 @@ run gcloud builds submit --config=cloud/gcp/cloudbuild.yaml --substitutions=_IMA
   fail "The build failed, so the app wasn't changed. If setup.sh hasn't been run since Cloud Build was added, run it first."
 
 step "Running the migrations"
-# gcloud run jobs deploy <job>: create or update the migration job.
+# gcloud run jobs deploy <job>: create or update the job that runs the migrations,
+# and manage.sh's commands, with the new version.
 #   --image                         the new version
 #   --service-account               run as eocalert-run
 #   --env-vars-file                 the settings, from the file above
