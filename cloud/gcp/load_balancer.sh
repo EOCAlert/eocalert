@@ -197,8 +197,11 @@ if ! exists compute backend-services describe eocalert "$r"; then
   # gcloud compute backend-services create <backend>: what the load balancer sends
   # requests to.
   #   --load-balancing-scheme=EXTERNAL_MANAGED   an external Application Load Balancer
+  #   --protocol=HTTP                            ignored for Cloud Run, but needed: the
+  #                                              default, TCP, can't hold Cloud Run
   #   "$r" "$p"                                  the region and project
-  run gcloud compute backend-services create eocalert --load-balancing-scheme=EXTERNAL_MANAGED "$r" "$p"
+  run gcloud compute backend-services create eocalert --load-balancing-scheme=EXTERNAL_MANAGED \
+    --protocol=HTTP "$r" "$p"
 fi
 # Checked on its own, so a run that stopped between the two commands is fixed by
 # running again.
