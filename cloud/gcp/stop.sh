@@ -36,10 +36,8 @@ Nothing is deleted.
 
 EOF
 
-# Production with Cloud SQL: stopping takes the live app down.
-if [ "$mode" = prd ] && [ "$DATABASE_SERVICE" = cloud_sql ]; then
-  printf 'WARNING: THIS IS PRODUCTION. NOBODY CAN USE EOCALERT UNTIL start.sh.\n\n'
-fi
+# Production: what's above happens to the live app.
+[ "$mode" != prd ] || printf 'WARNING: THIS IS PRODUCTION.\n\n'
 confirm
 
 step "The app: no copy kept running"
