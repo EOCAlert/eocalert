@@ -51,11 +51,26 @@ if [ "$DATABASE_SERVICE" = cloud_sql ]; then
   sql="--set-cloudsql-instances=$connection"
 fi
 
-# gcloud run services describe <service>: fails if it doesn't exist yet, which
-# means this is the first deploy.
-#   "$r" "$p"   the region and project
+# The service's ingress: who may reach it. Only load_balancer.sh changes it: a deploy
+# keeps it, and a first deploy gets all. Empty if the service doesn't exist yet.
+# gcloud run services describe <service>: fails if it doesn't exist.
+#   --format='value(…)'   print only the ingress
+#   "$r" "$p"             the region and project
+ingress="$(gcloud run services describe "$service" \
+  --format='value(metadata.annotations."run.googleapis.com/ingress")' "$r" "$p" 2>/dev/null || true)"
 first=""
-gcloud run services describe "$service" "$r" "$p" >/dev/null 2>&1 || first=yes
+[ -n "$ingress" ] || first=yes
+
+# Only through the load balancer: it adds a second address to X-Forwarded-For, so
+# TRUSTED_PROXY_COUNT is 2. Otherwise 1, and with load_balancer the app is still at
+# its own run.app address.
+address="https://${HOST:-$run_host}"
+proxies=1
+if [ "$ingress" = internal-and-cloud-load-balancing ]; then
+  proxies=2
+elif [ "$DOMAIN_ROUTING" = load_balancer ]; then
+  address="https://$run_host"
+fi
 
 cat <<EOF
 EOCAlert deploy to $PROJECT_ID, in $REGION, as $account
@@ -63,10 +78,9 @@ EOCAlert deploy to $PROJECT_ID, in $REGION, as $account
 It will:
   1. upload this folder, on branch ${branch:-(none)}, and build it on Cloud Build as version $version
   2. run the migrations on the $environment database ($database)
-  3. if they succeed, start the new version at https://${HOST:-$run_host}
+  3. if they succeed, start the new version at $address
 
 EOF
-[ "$DOMAIN_ROUTING" != load_balancer ] || printf 'WARNING: NO LOAD BALANCER YET (load_balancer.sh), SO USE https://%s UNTIL THEN.\n\n' "$run_host"
 confirm
 
 # The app's settings, the same for the migrations and the service. The secrets come
@@ -80,7 +94,7 @@ cat >"$settings_file" <<EOF
 APP_ENV: "$mode"
 ALLOWED_HOSTS: "$hosts"
 CSRF_TRUSTED_ORIGINS: "$origins"
-TRUSTED_PROXY_COUNT: "1"
+TRUSTED_PROXY_COUNT: "$proxies"
 DATABASE_NAME: "eocalert"
 DATABASE_USER: "$DATABASE_USER"
 DATABASE_HOST: "$DATABASE_HOST"
@@ -179,5 +193,5 @@ run gcloud run deploy "$service" --image="$image" --service-account="$runner" \
 #   "$r" "$p"       the region and project
 run gcloud run services update-traffic "$service" --to-latest --format=none "$r" "$p"
 
-echo "Done: version $version is live at https://${HOST:-$run_host}"
+echo "Done: version $version is live at $address"
 [ -z "$first" ] || printf '\nFirst deploy: if there is no Django superuser yet, create one with\ncloud/gcp/manage.sh %s createsuperuser\n' "$environment"

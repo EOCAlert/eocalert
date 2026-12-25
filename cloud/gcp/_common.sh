@@ -1,5 +1,6 @@
-# Shared by setup.sh, deploy.sh, manage.sh, stop.sh and start.sh: reads and
-# checks an environment's settings, and shows each step. Not run on its own.
+# Shared by setup.sh, deploy.sh, manage.sh, stop.sh, start.sh and
+# load_balancer.sh: reads and checks an environment's settings, and shows each
+# step. Not run on its own.
 # shellcheck shell=bash
 # shellcheck disable=SC2034  # the settings and helpers are used by the scripts
 
@@ -69,7 +70,7 @@ load_settings() {
   esac
 
   case "$DOMAIN_ROUTING" in
-    # load_balancer: until load_balancer.sh exists, the app is reached at its run.app address.
+    # load_balancer: until load_balancer.sh has run, the app is reached at its run.app address.
     domain_mapping | load_balancer) ;;
     *) fail "DOMAIN_ROUTING in $settings must be domain_mapping or load_balancer." ;;
   esac
@@ -119,14 +120,23 @@ check_tools() {
     fail "Your gcloud sign-in has expired: run gcloud auth login, then run this again."
 }
 
-# Asks before changing anything, after any warnings from load_settings: the
-# project's name, and this folder's branch and uncommitted changes.
+# Asks before changing anything, after any warnings: the project's name, this
+# folder's branch and uncommitted changes, and a load balancer still to make.
 # A piped "y" answers it too, so a script can approve prd: pipe with care.
 confirm() {
   local answer=""
   [ -z "$project_warning" ] || printf '%s\n\n' "$project_warning"
   [ "$branch" = main ] || printf 'WARNING: RUNNING FROM BRANCH %s, NOT MAIN.\n\n' "${branch:-(none)}"
   [ -z "$changes" ] || printf "WARNING: THIS FOLDER HAS UNCOMMITTED CHANGES. THEY'LL BE USED.\n\n"
+
+  # With load_balancer, until load_balancer.sh has run (it makes the IP address).
+  # gcloud compute addresses describe <address>: fails if it doesn't exist.
+  #   --quiet     never ask, such as to turn on Compute Engine
+  #   "$r" "$p"   the region and project
+  if [ "$DOMAIN_ROUTING" = load_balancer ] && [ "$(basename "$0")" != load_balancer.sh ] &&
+    ! gcloud compute addresses describe eocalert --quiet "$r" "$p" >/dev/null 2>&1; then
+    printf 'WARNING: NO LOAD BALANCER YET. AFTER THE FIRST DEPLOY AND THE FIRST ADMIN, RUN cloud/gcp/load_balancer.sh %s.\n\n' "$environment"
+  fi
   printf 'Continue? (y/N) '
   read -r answer || true
   [ "$answer" = y ] || [ "$answer" = Y ] || fail "Stopped. Nothing was changed. (When piping, send y first.)"
