@@ -51,39 +51,25 @@ if [ "$DATABASE_SERVICE" = cloud_sql ]; then
   sql="--set-cloudsql-instances=$connection"
 fi
 
-# gcloud run services describe <service>: fails if it doesn't exist yet, which
-# means this is the first deploy.
-#   "$r" "$p"   the region and project
+# The service's ingress: who may reach it. Only load_balancer.sh changes it, so a
+# deploy keeps it. Empty if the service doesn't exist yet: the first deploy.
+# gcloud run services describe <service>: fails if it doesn't exist.
+#   --format='value(…)'   print only the ingress
+#   "$r" "$p"             the region and project
+ingress="$(gcloud run services describe "$service" \
+  --format='value(metadata.annotations."run.googleapis.com/ingress")' "$r" "$p" 2>/dev/null || true)"
 first=""
-gcloud run services describe "$service" "$r" "$p" >/dev/null 2>&1 || first=yes
+[ -n "$ingress" ] || first=yes
 
-# With load_balancer: whether it's in front yet, meaning load_balancer.sh made the
-# IP address and the certificate is ACTIVE. Until then, the app is reached at its own
-# run.app address, and accepts requests from anywhere. Once it's in front, the load
-# balancer adds a second address to X-Forwarded-For, so TRUSTED_PROXY_COUNT is 2.
-# The two change together: with 2 while run.app is open, visitors could fake their
-# address there.
-# gcloud compute addresses describe <address>: fails if it doesn't exist.
-# gcloud certificate-manager certificates describe <name>: prints its state.
-#   --quiet                          never ask, such as to turn on Compute Engine
-#   --location                       the region
-#   --format='value(managed.state)'  print only the state
-#   "$r" "$p"                        the region and project
+# Only through the load balancer: it adds a second address to X-Forwarded-For, so
+# TRUSTED_PROXY_COUNT is 2. Otherwise 1, and with load_balancer the app is still at
+# its own run.app address.
 address="https://${HOST:-$run_host}"
-ingress=all
 proxies=1
-not_active=""
-if [ "$DOMAIN_ROUTING" = load_balancer ]; then
-  if ! gcloud compute addresses describe eocalert --quiet "$r" "$p" >/dev/null 2>&1; then
-    address="https://$run_host"
-  elif [ "$(gcloud certificate-manager certificates describe eocalert --quiet --location="$REGION" \
-    --format='value(managed.state)' "$p" 2>/dev/null)" = ACTIVE ]; then
-    ingress=internal-and-cloud-load-balancing
-    proxies=2
-  else
-    address="https://$run_host"
-    not_active=yes
-  fi
+if [ "$ingress" = internal-and-cloud-load-balancing ]; then
+  proxies=2
+elif [ "$DOMAIN_ROUTING" = load_balancer ]; then
+  address="https://$run_host"
 fi
 
 cat <<EOF
@@ -95,8 +81,6 @@ It will:
   3. if they succeed, start the new version at $address
 
 EOF
-[ -z "$not_active" ] ||
-  printf "WARNING: THE CERTIFICATE ISN'T ACTIVE, OR GCLOUD COULDN'T CHECK IT, SO RUN.APP STAYS OPEN.\n\n"
 confirm
 
 # The app's settings, the same for the migrations and the service. The secrets come
@@ -190,7 +174,7 @@ step "Starting version $version"
 #   --set-secrets            the secrets, from Secret Manager
 #   --set-cloudsql-instances with Cloud SQL only: attach the instance
 #   --no-invoker-iam-check   public, since EOCAlert does its own sign-in
-#   --ingress                all, or only through the load balancer once it's in front
+#   --ingress                as before (load_balancer.sh sets it), or all on the first deploy
 #   --min-instances          the fewest copies: 0 scales to zero when unused
 #   --max-instances          the most copies, to cap the cost
 #   --cpu=1                  one processor per copy
@@ -199,7 +183,7 @@ step "Starting version $version"
 #   "$r" "$p"                the region and project
 run gcloud run deploy "$service" --image="$image" --service-account="$runner" \
   --env-vars-file="$settings_file" --set-secrets="$secrets" ${sql:+"$sql"} \
-  --no-invoker-iam-check --ingress="$ingress" --min-instances="$MIN_INSTANCES" --max-instances="$MAX_INSTANCES" \
+  --no-invoker-iam-check --ingress="${ingress:-all}" --min-instances="$MIN_INSTANCES" --max-instances="$MAX_INSTANCES" \
   --cpu=1 --memory=512Mi --cpu-boost "$r" "$p" ||
   fail "The migrations were applied, but the new version didn't start: the previous one still serves."
 

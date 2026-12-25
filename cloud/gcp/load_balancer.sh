@@ -339,4 +339,3 @@ https://$HOST shows a certificate error. To check (ACTIVE when it's ready):
 
 EOF
 echo "Once https://$HOST works, run cloud/gcp/load_balancer.sh $environment again, to close https://$run_host."
-echo "Don't deploy until then: deploy.sh would close it as soon as the certificate is ACTIVE."
