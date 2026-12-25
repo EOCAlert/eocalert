@@ -35,6 +35,11 @@ Until cloud/gcp/start.sh $environment, the app $effect.
 Nothing is deleted.
 
 EOF
+
+# Production with Cloud SQL: stopping takes the live app down.
+if [ "$mode" = prd ] && [ "$DATABASE_SERVICE" = cloud_sql ]; then
+  printf 'WARNING: THIS IS PRODUCTION. NOBODY CAN USE EOCALERT UNTIL start.sh.\n\n'
+fi
 confirm
 
 step "The app: no copy kept running"

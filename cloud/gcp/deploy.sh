@@ -150,7 +150,7 @@ run gcloud run jobs deploy "$job" --image="$image" --service-account="$runner" \
 #   --wait      until they finish, and fail if they fail
 #   "$r" "$p"   the region and project
 run gcloud run jobs execute "$job" --wait "$r" "$p" ||
-  fail "The migrations failed, so the new version wasn't started. Any that finished stay applied.${sql:+ Check that the Cloud SQL instance is running.}"
+  fail "The migrations failed, so the new version wasn't started. Any that finished stay applied.${sql:+ Check that the Cloud SQL instance is running: to start it again, run cloud/gcp/start.sh $environment.}"
 
 step "Starting version $version"
 # gcloud run deploy <service>: start the new version.
