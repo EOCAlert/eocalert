@@ -291,7 +291,8 @@ if [ "$state" = ACTIVE ] && [ -z "$new_ip" ]; then
     --update-env-vars=TRUSTED_PROXY_COUNT=2 "$r" "$p"
   closed=yes
 elif [ "$state" = ACTIVE ]; then
-  echo "Not yet: the IP address is new, so https://$run_host stays open."
+  echo "Not yet: the IP address is new, so https://$run_host stays open. Don't deploy until"
+  echo "the A record is updated: deploy.sh would close it."
   echo
 else
   echo "Not yet: the certificate is $state, so https://$run_host stays open."

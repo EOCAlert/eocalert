@@ -46,9 +46,10 @@ EOF
 cat <<EOF
 
 Until cloud/gcp/start.sh $environment, the app $effect.
-Nothing else is deleted. The IP address stays, so the DNS records don't change.
-
+Nothing else is deleted.
 EOF
+[ -z "$lb" ] || echo "The IP address stays, so the DNS records don't change."
+echo
 
 # Production: what's above happens to the live app.
 [ "$mode" != prd ] || printf 'WARNING: THIS IS PRODUCTION.\n\n'
