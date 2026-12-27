@@ -93,7 +93,7 @@ Everything in `scripts/` runs on your own computer. Scripts in `scripts/shared/`
 
 | Script | What it does | Runs |
 |---|---|---|
-| `shared/check.sh` | Lint, format, types, Django's checks, and the tests — run it before pushing, with `db.sh` running | Locally and in CI |
+| `shared/check.sh` | Lint, format, types, the Terraform files (if Terraform is installed), Django's checks, and the tests — run it before pushing, with `db.sh` running | Locally and in CI |
 | `db.sh` | Runs the local Postgres database in a terminal tab; also `psql` and `reset` | Locally |
 | `build.sh` | Builds the Docker image | Locally |
 | `run.sh` | Runs the app in Docker, in a terminal tab | Locally |

@@ -1,7 +1,7 @@
 # One EOCAlert install on Google Cloud: its settings, and where its state is kept.
 # (No passwords or keys here: they go in Secret Manager.)
 #
-# To start:
+# To start (use your own names in place of gcp-stg and laval-eocalert-gcp-stg):
 #   1. Copy the local.example folder, and name the copy local.
 #   2. Name this folder for your install, ending in -stg (staging) or -prd
 #      (production), and fill in the settings below. For more installs, copy it.
@@ -72,7 +72,8 @@ module "eocalert" {
 
   # How host reaches the app.
   #   "load_balancer"    # Google Cloud's regional load balancer (standard)
-  #   "domain_mapping"   # Cloud Run's domain mapping (low cost)
+  #   "domain_mapping"   # Cloud Run's domain mapping (low cost). Not in Montréal or
+  #                      # Toronto, and Google advises against it for production
   domain_routing = "load_balancer"
 
   # How many copies of the app run.
