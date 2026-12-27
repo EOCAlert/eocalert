@@ -27,6 +27,9 @@
 # --- Cloud settings: each install's own values ---
 cloud/*/*.env
 
+# --- This municipality's own files: a separate private repo ---
+local
+
 # --- Editor & OS ---
 **/.DS_Store
 **/.idea
