@@ -1,0 +1,5 @@
+# --- Terraform: downloaded providers and modules ---
+.terraform/
+
+# --- Editor & OS ---
+.DS_Store

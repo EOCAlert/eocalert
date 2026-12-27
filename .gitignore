@@ -24,6 +24,10 @@ media/
 # --- This municipality's own files: a separate private repo ---
 /local/
 
+# --- Terraform: downloads, and the example's lock file (each install commits its own) ---
+.terraform/
+/local.example/installs/*/.terraform.lock.hcl
+
 # --- Editor & OS ---
 .DS_Store
 .idea/

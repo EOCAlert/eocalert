@@ -30,6 +30,9 @@ cloud/*/*.env
 # --- This municipality's own files: a separate private repo ---
 local
 
+# --- Terraform: downloads (the example's lock file goes with local.example, below) ---
+**/.terraform
+
 # --- Editor & OS ---
 **/.DS_Store
 **/.idea
@@ -46,4 +49,5 @@ Dockerfile
 .claude
 scripts
 cloud
+local.example
 CLAUDE.md

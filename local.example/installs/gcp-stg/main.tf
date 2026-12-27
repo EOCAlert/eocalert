@@ -1,0 +1,85 @@
+# One EOCAlert install on Google Cloud: its settings, and where its state is kept.
+# (No passwords or keys here: they go in Secret Manager.)
+#
+# To start:
+#   1. Copy the local.example folder, and name the copy local.
+#   2. Name this folder for your install, ending in -stg (staging) or -prd
+#      (production), and fill in the settings below. For more installs, copy it.
+#   3. Create the Google Cloud project and link it to your billing account.
+#   4. Create the bucket for the state, with the two commands below.
+#   5. Sign in for Terraform: gcloud auth application-default login
+#   6. cloud/terraform.sh gcp-stg init    # once: downloads what Terraform needs
+#      cloud/terraform.sh gcp-stg plan    # shows what would change
+#
+# To save your settings and share them with your team, make local its own private
+# Git repo. EOCAlert's own repo ignores it, so pulling a new version leaves it alone.
+#
+# The bucket for the state, made once, before the first init:
+#   gcloud storage buckets create gs://laval-eocalert-gcp-stg-terraform --project=laval-eocalert-gcp-stg --location=northamerica-northeast1 --uniform-bucket-level-access --public-access-prevention
+#   gcloud storage buckets update gs://laval-eocalert-gcp-stg-terraform --versioning
+# --uniform-bucket-level-access: permissions for the whole bucket, not per file.
+# --public-access-prevention: never readable by the public.
+# --versioning: keep older copies of the state, in case one is damaged.
+
+terraform {
+  # The state: Terraform's record of what it made. Use your bucket's name, the
+  # project's ID then -terraform. (Terraform can't read project_id here.)
+  backend "gcs" {
+    bucket = "laval-eocalert-gcp-stg-terraform"
+  }
+}
+
+locals {
+  # The project's ID: your municipality's name, then -eocalert- and this folder's
+  # name. At most 30 characters.
+  project_id = "laval-eocalert-gcp-stg"
+
+  # Region for the app, its images and its secrets, and with cloud_sql its database.
+  #   "northamerica-northeast1"   # Montréal, keeps the data in Canada (standard)
+  #   "northamerica-northeast2"   # Toronto, keeps the data in Canada (standard)
+  #   "us-east4"                  # Northern Virginia, next to Neon's AWS us-east-1 (with Neon)
+  region = "northamerica-northeast1"
+}
+
+provider "google" {
+  project = local.project_id
+  region  = local.region
+}
+
+module "eocalert" {
+  source = "../../../cloud/gcp/terraform"
+
+  project_id = local.project_id
+  region     = local.region
+
+  # The database.
+  #   "cloud_sql"   # Google's own Postgres (standard)
+  #   "neon"        # In the US only (low cost)
+  database_service = "cloud_sql"
+
+  # The database size (for Cloud SQL only).
+  #   "db-f1-micro"        # shared CPU, no SLA (standard)
+  #   "db-custom-1-3840"   # 1 dedicated CPU, with an SLA (standard)
+  database_tier = "db-f1-micro"
+
+  # The database's address and user (for Neon only).
+  # The address must not contain -pooler.
+  # database_host = "ep-example-87654321.us-east-1.aws.neon.tech"
+  # database_user = "neondb_owner"
+
+  # The address people use. Required with load_balancer.
+  host = "eocalert-stg.yourmunicipality.ca"
+
+  # How host reaches the app.
+  #   "load_balancer"    # Google Cloud's regional load balancer (standard)
+  #   "domain_mapping"   # Cloud Run's domain mapping (low cost)
+  domain_routing = "load_balancer"
+
+  # How many copies of the app run.
+  #   min_instances = 0   # scales to zero when unused; the first visit after 15 idle
+  #                       # minutes waits about 4 seconds (low cost)
+  #   min_instances = 1   # always on (standard)
+  #   max_instances = 2   # the most copies, to cap the cost (low cost and standard)
+  min_instances = 1
+  max_instances = 2
+}

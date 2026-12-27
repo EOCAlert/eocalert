@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Run every check: lint, format, the shell scripts, types, Django's own checks,
-# and the tests.
+# Run every check: lint, format, the shell scripts, Terraform, types, Django's own
+# checks, and the tests.
 #   scripts/shared/check.sh
 # Runs on your computer with uv, using .env for settings. The tests need the
 # local database (scripts/db.sh); they use their own, test_eocalert, never yours.
+# Without Terraform installed, its checks are skipped: CI still runs them.
 # Run it before pushing; to fix lint and formatting: uv run ruff check --fix . && uv run ruff format .
 #
 # ALSO RUN BY CI (.github/workflows/ci.yml): keep it working without .env and
@@ -25,8 +26,31 @@ if [ -f .env ]; then export UV_ENV_FILE=.env; fi
 #   set -x   show the command before running it
 (set -x; uv run ruff check .)
 (set -x; uv run ruff format --check .)
-# Mistakes in the shell scripts, found by shellcheck. -x: follow the files they load.
-(set -x; uv run shellcheck -x scripts/*.sh scripts/shared/*.sh cloud/gcp/*.sh)
+
+# find: every shell script in these two folders, so a new cloud's are checked too.
+#   -name '*.sh'       only the shell scripts
+#   -exec ... {} +     give them all to shellcheck, which finds mistakes in them
+#   -x                 (shellcheck's) follow the files they load
+(set -x; find scripts cloud -name '*.sh' -exec uv run shellcheck -x {} +)
+
+if command -v terraform >/dev/null; then
+  # terraform fmt: the .tf files' layout. To fix it, run it without -check.
+  #   -check       only report it, without changing a file
+  #   -recursive   in the folders inside these two as well
+  (set -x; terraform fmt -check -recursive cloud local.example)
+
+  # terraform init, then validate: mistakes in each example, and in the module it calls.
+  #   -chdir            from the example's folder
+  #   -backend=false    don't connect to a state bucket, so no sign-in is needed
+  #   -input=false      never stop to ask a question
+  for example in local.example/installs/*/; do
+    (set -x; terraform -chdir="$example" init -backend=false -input=false)
+    (set -x; terraform -chdir="$example" validate)
+  done
+else
+  echo "WARNING: Terraform isn't installed, so its files weren't checked." >&2
+fi
+
 # ty check: the Python types.
 (set -x; uv run ty check)
 # manage.py check: Django's own checks of the settings and models.
