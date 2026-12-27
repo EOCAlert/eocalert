@@ -73,6 +73,11 @@ jobs:
             it, one line per option: understandability matters more than fewer lines,
             so don't suggest removing these comments.
 
+            Customizing comes next: a municipality must be able to change settings
+            and add features without editing core files, so pulls of new versions
+            stay free of conflicts. Flag changes that would force such an edit, and
+            suggest a setting, an override, or a separate Django app instead.
+
             Focus on:
               - Security: missing sign-in or role checks, secret leaks in code or
                 config, injection, XSS/CSRF, unsafe input from telephony webhooks
