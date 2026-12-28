@@ -13,5 +13,10 @@ terraform {
       source  = "hashicorp/google"
       version = "~> 8.12"
     }
+    # Makes the passwords and the ending of the database's name.
+    random = {
+      source  = "hashicorp/random"
+      version = "~> 3.9"
+    }
   }
 }

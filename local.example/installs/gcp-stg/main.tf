@@ -5,6 +5,8 @@
 #   1. Copy the local.example folder, and name the copy local.
 #   2. Name this folder for your install, ending in -stg (staging) or -prd
 #      (production), and fill in the settings below. For more installs, copy it.
+#      Each install needs its own project and its own bucket for the state: with
+#      another install's bucket, Terraform would change that install instead.
 #   3. Create the Google Cloud project and link it to your billing account.
 #   4. Create the bucket for the state, with the two commands below.
 #   5. Sign in for Terraform: gcloud auth application-default login
@@ -83,4 +85,9 @@ module "eocalert" {
   #   max_instances = 2   # the most copies, to cap the cost (low cost and standard)
   min_instances = 1
   max_instances = 2
+}
+
+# What the module prints after an apply.
+output "eocalert" {
+  value = module.eocalert
 }
