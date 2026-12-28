@@ -30,14 +30,21 @@ ephemeral "random_password" "secret_key" {
 resource "google_secret_manager_secret_version" "secret_key" {
   secret                 = google_secret_manager_secret.secrets["secret-key"].id
   secret_data_wo         = ephemeral.random_password.secret_key.result
-  secret_data_wo_version = "1"
+  secret_data_wo_version = var.secret_key_version
+
+  # Make the new one, and move the app to it, before deleting the old one. (Going
+  # back to a version of the app that used the old one then no longer works.)
+  lifecycle {
+    create_before_destroy = true
+  }
 }
 
 # The database's password. Not for Neon, which makes its own: see outputs.tf.
-# To make a new one, raise the version by 1: the user and the secret both get it.
-# Do that too if an apply stops after making the user but before storing the secret.
+# To make a new one, raise database_password_version: the user and the secret both
+# get it, and until the app has it too, a minute or so, it can't open new connections.
+# Raise it too if an apply stops after making the user but before storing the secret.
 locals {
-  database_password_version = 1
+  database_password_version = coalesce(var.database_password_version, 1)
 }
 
 ephemeral "random_password" "database" {
@@ -53,6 +60,10 @@ resource "google_secret_manager_secret_version" "database_password" {
   secret                 = google_secret_manager_secret.secrets["database-password"].id
   secret_data_wo         = ephemeral.random_password.database[0].result
   secret_data_wo_version = local.database_password_version
+
+  lifecycle {
+    create_before_destroy = true
+  }
 
   # Stored once the database user has it.
   depends_on = [google_sql_user.eocalert]

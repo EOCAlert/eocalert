@@ -6,6 +6,16 @@ variable "project_id" {
   type        = string
 }
 
+variable "mode" {
+  description = "stg (staging) or prd (production)."
+  type        = string
+
+  validation {
+    condition     = contains(["stg", "prd"], var.mode)
+    error_message = "mode must be stg or prd."
+  }
+}
+
 variable "region" {
   description = "Region for the app, its images and its secrets, and with cloud_sql its database."
   type        = string
@@ -58,6 +68,18 @@ variable "database_user" {
     condition     = var.database_service != "neon" || var.database_user != ""
     error_message = "With neon, set database_user."
   }
+}
+
+variable "database_password_version" {
+  description = "Cloud SQL: raise it by 1 for a new password. Neon: the stored password's version."
+  type        = number
+  default     = null
+}
+
+variable "secret_key_version" {
+  description = "Raise it by 1 for a new Django signing key, which signs everyone out."
+  type        = number
+  default     = 1
 }
 
 variable "host" {
