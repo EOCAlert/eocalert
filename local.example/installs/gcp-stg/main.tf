@@ -5,6 +5,8 @@
 #   1. Copy the local.example folder, and name the copy local.
 #   2. Name this folder for your install, ending in -stg (staging) or -prd
 #      (production), and fill in the settings below. For more installs, copy it.
+#      Each install needs its own project and its own bucket for the state: with
+#      another install's bucket, Terraform would change that install instead.
 #   3. Create the Google Cloud project and link it to your billing account.
 #   4. Create the bucket for the state, with the two commands below.
 #   5. Sign in for Terraform: gcloud auth application-default login
@@ -62,6 +64,10 @@ module "eocalert" {
   #   "db-custom-1-3840"   # 1 dedicated CPU, with an SLA (standard)
   database_tier = "db-f1-micro"
 
+  # Before taking an install down for good, remove the # and apply: until then, the
+  # database can't be deleted (for Cloud SQL only).
+  # database_deletion_protection = false
+
   # The database's address and user (for Neon only).
   # The address must not contain -pooler.
   # database_host = "ep-example-87654321.us-east-1.aws.neon.tech"
@@ -83,4 +89,9 @@ module "eocalert" {
   #   max_instances = 2   # the most copies, to cap the cost (low cost and standard)
   min_instances = 1
   max_instances = 2
+}
+
+# What the module prints after an apply.
+output "eocalert" {
+  value = module.eocalert
 }
