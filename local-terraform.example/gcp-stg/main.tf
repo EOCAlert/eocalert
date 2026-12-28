@@ -12,6 +12,9 @@
 #   5. Sign in for Terraform: gcloud auth application-default login
 #   6. cloud/terraform.sh gcp-stg init    # once: downloads what Terraform needs
 #      cloud/terraform.sh gcp-stg plan    # shows what would change
+#      cloud/terraform.sh gcp-stg apply   # makes it
+#   7. cloud/gcp/new/deploy.sh gcp-stg    # puts EOCAlert on it, now and for each version
+#   8. cloud/gcp/new/manage.sh gcp-stg createsuperuser    # the first admin
 #
 # To save your settings and share them with your team, make local-terraform its own
 # private Git repo. EOCAlert's own repo ignores it, so pulling a new version leaves it alone.
@@ -54,6 +57,11 @@ module "eocalert" {
   project_id = local.project_id
   region     = local.region
 
+  # The mode.
+  #   "stg"   # staging, to try things
+  #   "prd"   # production
+  mode = "stg"
+
   # The database.
   #   "cloud_sql"   # Google's own Postgres (standard)
   #   "neon"        # In the US only (low cost)
@@ -73,6 +81,15 @@ module "eocalert" {
   # database_host = "ep-example-87654321.us-east-1.aws.neon.tech"
   # database_user = "neondb_owner"
 
+  # For a new Django signing key, remove the # and apply. It signs everyone out. For
+  # another one later, raise the number by 1.
+  # secret_key_version = 2
+
+  # Cloud SQL: for a new database password, remove the # and apply. For another one
+  # later, raise the number by 1.
+  # Neon: the version of the password you stored. The first apply says how.
+  # database_password_version = 2
+
   # The address people use. Required with load_balancer.
   host = "eocalert-stg.yourmunicipality.ca"
 
@@ -91,7 +108,12 @@ module "eocalert" {
   max_instances = 2
 }
 
-# What the module prints after an apply.
-output "eocalert" {
-  value = module.eocalert
+# What deploy.sh and manage.sh read.
+output "settings" {
+  value = module.eocalert.settings
+}
+
+# What is left to do by hand, if anything.
+output "reminders" {
+  value = module.eocalert.reminders
 }
