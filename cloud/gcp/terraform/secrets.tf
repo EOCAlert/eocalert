@@ -34,6 +34,12 @@ resource "google_secret_manager_secret_version" "secret_key" {
 }
 
 # The database's password. Not for Neon, which makes its own: see outputs.tf.
+# To make a new one, raise the version by 1: the user and the secret both get it.
+# Do that too if an apply stops after making the user but before storing the secret.
+locals {
+  database_password_version = 1
+}
+
 ephemeral "random_password" "database" {
   count = local.cloud_sql ? 1 : 0
 
@@ -46,8 +52,8 @@ resource "google_secret_manager_secret_version" "database_password" {
 
   secret                 = google_secret_manager_secret.secrets["database-password"].id
   secret_data_wo         = ephemeral.random_password.database[0].result
-  secret_data_wo_version = "1"
+  secret_data_wo_version = local.database_password_version
 
-  # Stored once the database user has it. Both must get it in the same run.
+  # Stored once the database user has it.
   depends_on = [google_sql_user.eocalert]
 }

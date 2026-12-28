@@ -17,15 +17,15 @@ resource "google_sql_database_instance" "eocalert" {
   region           = var.region
   database_version = "POSTGRES_18"
 
-  # Terraform refuses to delete it until this is set to false and applied.
-  deletion_protection = true
+  # Terraform refuses to delete it until this is false, and applied.
+  deletion_protection = var.database_deletion_protection
 
   settings {
     tier    = var.database_tier
     edition = "ENTERPRISE" # the edition that offers the small tiers
 
     # Google refuses to delete it too, such as from the console.
-    deletion_protection_enabled = true
+    deletion_protection_enabled = var.database_deletion_protection
 
     # Storage starts at 10 GB, the smallest, and grows by itself if needed.
 
@@ -59,5 +59,5 @@ resource "google_sql_user" "eocalert" {
   instance            = google_sql_database_instance.eocalert[0].name
   name                = "eocalert"
   password_wo         = ephemeral.random_password.database[0].result
-  password_wo_version = 1
+  password_wo_version = local.database_password_version
 }

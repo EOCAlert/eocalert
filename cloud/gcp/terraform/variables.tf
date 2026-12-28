@@ -27,6 +27,12 @@ variable "database_tier" {
   default     = "db-f1-micro"
 }
 
+variable "database_deletion_protection" {
+  description = "Refuse to delete the database (for Cloud SQL only)."
+  type        = bool
+  default     = true
+}
+
 variable "database_host" {
   description = "The database's address (for Neon only)."
   type        = string

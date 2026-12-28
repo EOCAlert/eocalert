@@ -64,6 +64,10 @@ module "eocalert" {
   #   "db-custom-1-3840"   # 1 dedicated CPU, with an SLA (standard)
   database_tier = "db-f1-micro"
 
+  # Before taking an install down for good, remove the # and apply: until then, the
+  # database can't be deleted (for Cloud SQL only).
+  # database_deletion_protection = false
+
   # The database's address and user (for Neon only).
   # The address must not contain -pooler.
   # database_host = "ep-example-87654321.us-east-1.aws.neon.tech"
