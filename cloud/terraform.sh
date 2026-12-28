@@ -23,6 +23,9 @@ shift
 
 warn() { printf 'WARNING: %s\n\n' "$*" >&2; }
 
+# git branch --show-current: the branch you're on.
+#   -C local-terraform   in your own repo (if you haven't made it one, this is
+#                        eocalert's branch again)
 branch="$(git branch --show-current)"
 [ "$branch" = main ] || warn "RUNNING FROM BRANCH ${branch:-(none)}, NOT MAIN."
 branch="$(git -C local-terraform branch --show-current)"
