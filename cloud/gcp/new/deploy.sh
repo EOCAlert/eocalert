@@ -21,6 +21,7 @@ cd "$(dirname "$0")/../../.."
 # shellcheck source=cloud/gcp/new/_common.sh
 . cloud/gcp/new/_common.sh
 install="${1:-}"
+[ -n "$install" ] || fail "Usage: cloud/gcp/new/deploy.sh <install>, such as: cloud/gcp/new/deploy.sh gcp-stg"
 load_settings "$install"
 
 version="$(date -u +%Y%m%d-%H%M%S)-$(git rev-parse --short HEAD)"

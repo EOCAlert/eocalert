@@ -119,16 +119,12 @@ resource "google_cloud_run_v2_service" "eocalert" {
     }
   }
 
-  # Everyone gets the newest version.
-  traffic {
-    type    = "TRAFFIC_TARGET_ALLOCATION_TYPE_LATEST"
-    percent = 100
-  }
-
-  # What deploy.sh changes: the image, and the marks gcloud leaves.
+  # What deploy.sh changes: the image, the version visitors get (so an apply doesn't
+  # undo a rollback), and the marks gcloud leaves.
   lifecycle {
     ignore_changes = [
       template[0].containers[0].image,
+      traffic,
       template[0].labels,
       client,
       client_version,

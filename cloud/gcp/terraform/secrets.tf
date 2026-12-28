@@ -32,7 +32,8 @@ resource "google_secret_manager_secret_version" "secret_key" {
   secret_data_wo         = ephemeral.random_password.secret_key.result
   secret_data_wo_version = var.secret_key_version
 
-  # Make the new one, and move the app to it, before deleting the old one.
+  # Make the new one, and move the app to it, before deleting the old one. (Going
+  # back to a version of the app that used the old one then no longer works.)
   lifecycle {
     create_before_destroy = true
   }
