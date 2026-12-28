@@ -21,12 +21,12 @@ media/
 # --- Cloud settings: each install's own values (copy cloud/*/.env.example) ---
 /cloud/*/*.env
 
-# --- This municipality's own files: a separate private repo ---
-/local/
+# --- This municipality's own files: separate private repos ---
+/local-terraform/
 
 # --- Terraform: downloads, and the example's lock file (each install commits its own) ---
 .terraform/
-/local.example/installs/*/.terraform.lock.hcl
+/local-terraform.example/*/.terraform.lock.hcl
 
 # --- Editor & OS ---
 .DS_Store
