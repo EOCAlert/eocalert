@@ -2,7 +2,7 @@
 # (No passwords or keys here: they go in Secret Manager.)
 #
 # To start (use your own names in place of gcp-stg and laval-eocalert-gcp-stg):
-#   1. Copy the local.example folder, and name the copy local.
+#   1. Copy the local-terraform.example folder, and name the copy local-terraform.
 #   2. Name this folder for your install, ending in -stg (staging) or -prd
 #      (production), and fill in the settings below. For more installs, copy it.
 #      Each install needs its own project and its own bucket for the state: with
@@ -13,8 +13,8 @@
 #   6. cloud/terraform.sh gcp-stg init    # once: downloads what Terraform needs
 #      cloud/terraform.sh gcp-stg plan    # shows what would change
 #
-# To save your settings and share them with your team, make local its own private
-# Git repo. EOCAlert's own repo ignores it, so pulling a new version leaves it alone.
+# To save your settings and share them with your team, make local-terraform its own
+# private Git repo. EOCAlert's own repo ignores it, so pulling a new version leaves it alone.
 #
 # The bucket for the state, made once, before the first init:
 #   gcloud storage buckets create gs://laval-eocalert-gcp-stg-terraform --project=laval-eocalert-gcp-stg --location=northamerica-northeast1 --uniform-bucket-level-access --public-access-prevention
@@ -49,7 +49,7 @@ provider "google" {
 }
 
 module "eocalert" {
-  source = "../../../cloud/gcp/terraform"
+  source = "../../cloud/gcp/terraform"
 
   project_id = local.project_id
   region     = local.region

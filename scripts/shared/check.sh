@@ -37,13 +37,13 @@ if command -v terraform >/dev/null; then
   # terraform fmt: the .tf files' layout. To fix it, run it without -check.
   #   -check       only report it, without changing a file
   #   -recursive   in the folders inside these two as well
-  (set -x; terraform fmt -check -recursive cloud local.example)
+  (set -x; terraform fmt -check -recursive cloud local-terraform.example)
 
   # terraform init, then validate: mistakes in each example, and in the module it calls.
   #   -chdir            from the example's folder
   #   -backend=false    don't connect to a state bucket, so no sign-in is needed
   #   -input=false      never stop to ask a question
-  for example in local.example/installs/*/; do
+  for example in local-terraform.example/*/; do
     (set -x; terraform -chdir="$example" init -backend=false -input=false)
     (set -x; terraform -chdir="$example" validate)
   done

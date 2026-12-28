@@ -1,5 +1,5 @@
 # The settings an install's main.tf can give. One with a default can be left out.
-# The choices are explained in local.example/installs/gcp-stg/main.tf.
+# The choices are explained in local-terraform.example/gcp-stg/main.tf.
 
 variable "project_id" {
   description = "The Google Cloud project's ID."
