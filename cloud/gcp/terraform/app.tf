@@ -27,7 +27,7 @@ locals {
     APP_ENV              = var.mode
     ALLOWED_HOSTS        = join(",", local.hosts)
     CSRF_TRUSTED_ORIGINS = join(",", [for host in local.hosts : "https://${host}"])
-    TRUSTED_PROXY_COUNT  = "1" # Cloud Run itself
+    TRUSTED_PROXY_COUNT  = local.run_app_closed ? "2" : "1" # Cloud Run itself, and the load balancer
     DATABASE_NAME        = "eocalert"
     DATABASE_USER        = local.cloud_sql ? "eocalert" : var.database_user
     DATABASE_HOST        = local.cloud_sql ? "${local.sql_folder}/${one(google_sql_database_instance.eocalert[*].connection_name)}" : var.database_host
@@ -57,9 +57,12 @@ resource "google_cloud_run_v2_service" "eocalert" {
   invoker_iam_disabled = true  # public, since EOCAlert does its own sign-in
   deletion_protection  = false # nothing is lost with it: the data is in the database
 
+  # Who can reach it: only the load balancer once run.app is closed, and anyone until then.
+  ingress = local.run_app_closed ? "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER" : "INGRESS_TRAFFIC_ALL"
+
   # How many copies run, for the whole app.
   scaling {
-    min_instance_count = var.min_instances
+    min_instance_count = var.running ? var.min_instances : 0
     max_instance_count = var.max_instances
   }
 

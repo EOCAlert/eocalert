@@ -109,6 +109,18 @@ variable "domain_routing" {
   }
 }
 
+variable "run_app_open" {
+  description = "Keep the app's own run.app address open (for load_balancer only)."
+  type        = bool
+  default     = true
+}
+
+variable "running" {
+  description = "false while paused. stop.sh and start.sh set it."
+  type        = bool
+  default     = true
+}
+
 variable "min_instances" {
   description = "The fewest copies of the app: 0 scales to zero when unused."
   type        = number
