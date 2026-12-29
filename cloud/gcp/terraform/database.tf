@@ -24,6 +24,9 @@ resource "google_sql_database_instance" "eocalert" {
     tier    = var.database_tier
     edition = "ENTERPRISE" # the edition that offers the small tiers
 
+    # While paused, it's stopped: only its storage and backups are billed.
+    activation_policy = var.running ? "ALWAYS" : "NEVER"
+
     # Google refuses to delete it too, such as from the console.
     deletion_protection_enabled = var.database_deletion_protection
 

@@ -15,6 +15,11 @@
 #      cloud/terraform.sh gcp-stg apply   # makes it
 #   7. cloud/gcp/new/deploy.sh gcp-stg    # puts EOCAlert on it, now and for each version
 #   8. cloud/gcp/new/manage.sh gcp-stg createsuperuser    # the first admin
+#   9. Add the DNS records that the last apply showed, under reminders. To see them again:
+#      cloud/terraform.sh gcp-stg output reminders
+#
+# To pause it between tests, so it isn't billed by the hour: cloud/gcp/new/stop.sh gcp-stg
+# To start it again: cloud/gcp/new/start.sh gcp-stg
 #
 # To save your settings and share them with your team, make local-terraform its own
 # private Git repo. EOCAlert's own repo ignores it, so pulling a new version leaves it alone.
@@ -51,6 +56,12 @@ provider "google" {
   region  = local.region
 }
 
+# false while this install is paused. stop.sh and start.sh set it, in running.auto.tfvars.
+variable "running" {
+  type    = bool
+  default = true
+}
+
 module "eocalert" {
   source = "../../cloud/gcp/terraform"
 
@@ -83,11 +94,13 @@ module "eocalert" {
 
   # For a new Django signing key, remove the # and apply. It signs everyone out. For
   # another one later, raise the number by 1.
+  # After a rollback, deploy again first: the older version still needs the old one.
   # secret_key_version = 2
 
   # Cloud SQL: for a new database password, remove the # and apply. For another one
   # later, raise the number by 1.
   # Neon: the version of the password you stored. The first apply says how.
+  # After a rollback, deploy again first: the older version still needs the old one.
   # database_password_version = 2
 
   # The address people use. Required with load_balancer.
@@ -96,8 +109,17 @@ module "eocalert" {
   # How host reaches the app.
   #   "load_balancer"    # Google Cloud's regional load balancer (standard)
   #   "domain_mapping"   # Cloud Run's domain mapping (low cost). Not in Montréal or
-  #                      # Toronto, and Google advises against it for production
+  #                      # Toronto, and Google advises against it for production.
+  #                      # First verify your domain in Google Search Console, with
+  #                      # the account that runs Terraform
   domain_routing = "load_balancer"
+
+  # The app's own run.app address (for load_balancer only). Once https://host works, set
+  # it to false and apply, so everything goes through the load balancer.
+  run_app_open = true
+
+  # Set by stop.sh and start.sh, in running.auto.tfvars.
+  running = var.running
 
   # How many copies of the app run.
   #   min_instances = 0   # scales to zero when unused; the first visit after 15 idle
@@ -108,7 +130,7 @@ module "eocalert" {
   max_instances = 2
 }
 
-# What deploy.sh and manage.sh read.
+# What the scripts in cloud/gcp/new/ read.
 output "settings" {
   value = module.eocalert.settings
 }

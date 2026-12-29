@@ -1,4 +1,4 @@
-# Shared by deploy.sh and manage.sh: reads an install's settings from Terraform,
+# Shared by the scripts in this folder: reads an install's settings from Terraform,
 # and shows each step. Not run on its own.
 # shellcheck shell=bash
 # shellcheck disable=SC2034  # the settings are used by the scripts
