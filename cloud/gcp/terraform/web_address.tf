@@ -28,6 +28,12 @@ resource "google_cloud_run_domain_mapping" "eocalert" {
   spec {
     route_name = google_cloud_run_v2_service.eocalert[0].name
   }
+
+  # One made by hand doesn't show this setting: without this line, Terraform would
+  # replace it, and host would be offline until Google makes a new certificate.
+  lifecycle {
+    ignore_changes = [spec[0].certificate_mode]
+  }
 }
 
 # --- Load balancer: where it runs ---
