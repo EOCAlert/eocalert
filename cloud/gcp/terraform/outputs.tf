@@ -43,6 +43,7 @@ locals {
       1. Add these two at your DNS provider, if they aren't there yet (with Cloudflare: DNS only):
         A       ${var.host}   ${google_compute_address.eocalert[0].address}
         CNAME   ${google_certificate_manager_dns_authorization.eocalert[0].dns_resource_record[0].name}   ${google_certificate_manager_dns_authorization.eocalert[0].dns_resource_record[0].data}
+         Keep both: Google also needs the CNAME each time it renews the certificate.
       2. Wait until https://${var.host} works, usually within an hour. Until then, it shows
          a certificate error.
       3. Close https://${local.run_host}, so everything goes through the load
