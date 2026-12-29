@@ -24,9 +24,6 @@
 **/media
 **/*.sqlite3
 
-# --- Cloud settings: each install's own values ---
-cloud/*/*.env
-
 # --- This municipality's own files: separate private repos ---
 local-terraform
 

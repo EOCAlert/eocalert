@@ -68,6 +68,23 @@ their roles. Press Ctrl+C in each tab to stop; your data stays.
 
 After changing the code, run `scripts/build.sh` and `scripts/run.sh` again.
 
+## Run it in the cloud
+
+EOCAlert runs on Google Cloud today. [Terraform](https://developer.hashicorp.com/terraform/install)
+makes what it needs, from one settings file per install. You also need the
+[gcloud CLI](https://cloud.google.com/sdk/docs/install).
+
+1. Copy `local-terraform.example/` to `local-terraform/`. It holds your municipality's own settings,
+   so this repository ignores it.
+2. Follow the steps at the top of `gcp-stg/main.tf`, inside it.
+
+| Script | What it does |
+|---|---|
+| `cloud/terraform.sh` | Shows or makes changes to an install: its database, address, and other settings |
+| `cloud/gcp/deploy.sh` | Sends a new version of EOCAlert to an install |
+| `cloud/gcp/manage.sh` | Runs a Django management command on an install |
+| `cloud/gcp/stop.sh`, `cloud/gcp/start.sh` | Pause an install between tests, and start it again |
+
 ## Phone apps
 
 The phone apps are optional. Each is a thin shell that shows your own EOCAlert site full screen:

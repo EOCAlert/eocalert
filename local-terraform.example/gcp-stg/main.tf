@@ -13,14 +13,14 @@
 #   6. cloud/terraform.sh gcp-stg init    # once: downloads what Terraform needs
 #      cloud/terraform.sh gcp-stg plan    # shows what would change
 #      cloud/terraform.sh gcp-stg apply   # makes it
-#   7. cloud/gcp/new/deploy.sh gcp-stg    # puts EOCAlert on it, now and for each version
-#   8. cloud/gcp/new/manage.sh gcp-stg createsuperuser    # the first admin
+#   7. cloud/gcp/deploy.sh gcp-stg    # puts EOCAlert on it, now and for each version
+#   8. cloud/gcp/manage.sh gcp-stg createsuperuser    # the first admin
 #   9. Add the DNS records that the last apply showed, under reminders, and follow
 #      the steps there. To see them again, until run.app is closed:
 #      cloud/terraform.sh gcp-stg output reminders
 #
-# To pause it between tests, so it isn't billed by the hour: cloud/gcp/new/stop.sh gcp-stg
-# To start it again: cloud/gcp/new/start.sh gcp-stg
+# To pause it between tests, so it isn't billed by the hour: cloud/gcp/stop.sh gcp-stg
+# To start it again: cloud/gcp/start.sh gcp-stg
 #
 # To save your settings and share them with your team, make local-terraform its own
 # private Git repo. EOCAlert's own repo ignores it, so pulling a new version leaves it alone.
@@ -132,7 +132,7 @@ module "eocalert" {
   max_instances = 2
 }
 
-# What the scripts in cloud/gcp/new/ read.
+# What the scripts in cloud/gcp/ read.
 output "settings" {
   value = module.eocalert.settings
 }
