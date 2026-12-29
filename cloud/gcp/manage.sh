@@ -1,16 +1,15 @@
 #!/usr/bin/env bash
-# Run a Django management command on one environment on Google Cloud, in the job
-# deploy.sh made (eocalert-manage), with the live code, settings and database.
-#   cloud/gcp/manage.sh prd createsuperuser             # the first admin
-#   cloud/gcp/manage.sh stg showmigrations              # which migrations have run
-#   cloud/gcp/manage.sh prd shell -c "$(cat fix.py)"    # a Python script
-#   cloud/gcp/manage.sh demo-prd createsuperuser        # another install (using demo-prd.env)
-# Reads cloud/gcp/<name>.env. Needs gcloud, signed in. The command runs on Google's
-# servers, so the secrets never leave Google, and its output shows when it ends.
+# Run a Django management command on one install on Google Cloud, in the job
+# eocalert-manage, with the live code, settings and database.
+#   cloud/gcp/manage.sh gcp-stg createsuperuser             # the first admin
+#   cloud/gcp/manage.sh gcp-stg showmigrations              # which migrations have run
+#   cloud/gcp/manage.sh gcp-stg shell -c "$(cat fix.py)"    # a Python script
+# Needs gcloud and Terraform, both signed in, and a first deploy. The command runs on
+# Google's servers, so the secrets never leave Google, and its output shows when it ends.
 #
 # A job can't answer questions, so shell needs -c, and dbshell and changepassword
 # can't run. createsuperuser asks here instead, then passes the answers on.
-# A command is stopped after 10 minutes, the job's limit (set by deploy.sh).
+# A command is stopped after 10 minutes, the job's limit.
 # It uses the last deployed version: after a rollback, deploy again first.
 # Don't run it during a deploy: the deploy changes the same job.
 
@@ -23,10 +22,9 @@ cd "$(dirname "$0")/../.."
 
 # shellcheck source=cloud/gcp/_common.sh
 . cloud/gcp/_common.sh
-[ "$#" -ge 2 ] || fail "Usage: cloud/gcp/manage.sh <name> <command>, such as: cloud/gcp/manage.sh demo-prd showmigrations"
-load_settings manage.sh "$1" PROJECT_ID REGION DATABASE_SERVICE
+[ "$#" -ge 2 ] || fail "Usage: cloud/gcp/manage.sh <install> <command>, such as: cloud/gcp/manage.sh gcp-stg showmigrations"
+load_settings "$1"
 shift
-check_tools
 
 case "$1" in
   dbshell) fail "dbshell needs someone typing, which a job can't do: use the SQL editor in the Neon or Cloud SQL console." ;;
@@ -35,21 +33,14 @@ case "$1" in
 esac
 
 job=eocalert-manage
-database="$DATABASE_HOST"
-[ "$DATABASE_SERVICE" != cloud_sql ] || database="the Cloud SQL instance eocalert"
-
-# gcloud run jobs describe <job>: fails if deploy.sh hasn't made it yet.
-#   "$r" "$p"   the region and project
-gcloud run jobs describe "$job" "$r" "$p" >/dev/null 2>&1 ||
-  fail "There's no $job job in $PROJECT_ID yet: run cloud/gcp/deploy.sh $environment first."
 
 cat <<EOF
-EOCAlert command for $PROJECT_ID, as $account:
+EOCAlert command for $PROJECT_ID ($MODE), as $account:
 
   python manage.py $*
 
 It runs on Google Cloud, in the $job job, with the last deployed version,
-against the live $environment database ($database).
+against the live database ($DATABASE).
 
 EOF
 confirm
@@ -90,14 +81,20 @@ if [ "$1" = createsuperuser ]; then
   # trap: run cleanup however the script ends, even after Ctrl-C.
   trap cleanup EXIT
 
-  printf %s "$password" | store_secret first-admin-password
+  # gcloud secrets create <name>: a new secret, with what's piped in as its value.
+  #   --data-file=-                       read the value from the pipe, never the command line
+  #   --replication-policy=user-managed   keep it only in the locations below
+  #   --locations                         the region
+  #   "$p"                                the project
+  printf %s "$password" | run gcloud secrets create first-admin-password --data-file=- \
+    --replication-policy=user-managed --locations="$REGION" "$p"
 
   # gcloud secrets add-iam-policy-binding <secret>: let eocalert-run read only this secret.
   #   --member        the account the job runs as
   #   --role          read the secret's value
   #   --format=none   print nothing when it works
   #   "$p"            the project
-  run gcloud secrets add-iam-policy-binding first-admin-password --member="serviceAccount:$runner" \
+  run gcloud secrets add-iam-policy-binding first-admin-password --member="serviceAccount:$RUNNER" \
     --role=roles/secretmanager.secretAccessor --format=none "$p"
 
   # gcloud run jobs update <job>: give the job the password, as the setting Django reads.

@@ -54,7 +54,7 @@ CSRF_TRUSTED_ORIGINS = env_list("CSRF_TRUSTED_ORIGINS")
 
 # How many proxies in front of EOCAlert add the visitor's address to
 # X-Forwarded-For: 0 locally, 1 on Cloud Run and Azure Container Apps, 2 behind
-# Google's load balancer (deploy.sh and load_balancer.sh set it). Sign-in
+# Google's load balancer (in the cloud, Terraform sets it). Sign-in
 # limits per address need it. Too high, and visitors can fake their address; too
 # low, and they all share one limit. So stg and prd must set it.
 ALLAUTH_TRUSTED_PROXY_COUNT = env_count(
