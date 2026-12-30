@@ -44,8 +44,8 @@ resource "google_sql_database_instance" "eocalert" {
       location   = var.region # Google's default may be outside the country
     }
 
-    # It has a public IP address, but no outside address is allowed in: EOCAlert
-    # connects through Cloud Run's own Cloud SQL connection.
+    # It has a public IP address, but refuses direct connections: only a Google account
+    # allowed to use Cloud SQL gets through, such as the one Cloud Run runs as.
     ip_configuration {
       ssl_mode = "ENCRYPTED_ONLY" # refuse unencrypted connections
     }
