@@ -1,8 +1,6 @@
 # The Google Cloud services EOCAlert uses, turned on in the project.
 
 locals {
-  cloud_sql = var.database_service == "cloud_sql"
-
   services = concat(
     [
       "artifactregistry.googleapis.com",     # Artifact Registry, which stores the images
@@ -12,7 +10,9 @@ locals {
       "run.googleapis.com",                  # Cloud Run, which runs EOCAlert
       "secretmanager.googleapis.com",        # Secret Manager, which keeps the secrets
     ],
-    local.cloud_sql ? ["sqladmin.googleapis.com"] : [],
+    local.cloud_sql ? [
+      "sqladmin.googleapis.com", # Cloud SQL, the database
+    ] : [],
     var.domain_routing == "load_balancer" ? [
       "certificatemanager.googleapis.com", # Certificate Manager, for https
       "compute.googleapis.com",            # Compute Engine, which has the load balancer
