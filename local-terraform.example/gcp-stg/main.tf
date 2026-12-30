@@ -66,6 +66,7 @@ variable "running" {
 }
 
 module "eocalert" {
+  # Which cloud this install runs on: the folder with that cloud's Terraform code.
   source = "../../cloud/gcp/terraform"
 
   project_id = local.project_id
