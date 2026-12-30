@@ -3,6 +3,7 @@
 #   - Python packages:   direct dependencies with newer versions (uv, on this machine)
 #   - Python itself:     .python-version and the Dockerfile's FROM tag vs the newest release
 #   - uv:                the Dockerfile's pinned uv vs this machine's uv and the newest release
+#   - Tailwind:          the Dockerfile's pinned version vs the newest release
 #   - GitHub Actions:    pinned versions, once .github/workflows/ exists
 # Runs on the host (no container needed).
 
@@ -47,6 +48,20 @@ echo "Dockerfile:        $docker_uv"
 # newest, without updating.
 echo "This machine:      $(uv self version --short)"
 uv self update --dry-run 2>&1 | grep -v '^info:' || true
+echo ""
+
+# --- Tailwind --------------------------------------------------------------------
+docker_tailwind=$(grep -m1 -oE 'tailwindcss/releases/download/v[0-9.]+' Dockerfile | sed 's/.*v//')
+# curl: GitHub sends releases/latest on to the newest release, whose address ends in
+# its version.
+#   -fsSL                   fail on an error page, no progress bar, follow the redirect
+#   -o /dev/null            don't keep the page
+#   -w '%{url_effective}'   print the address it ended at
+newest_tailwind=$(curl -fsSL -o /dev/null -w '%{url_effective}' \
+  https://github.com/tailwindlabs/tailwindcss/releases/latest | sed 's/.*\/v//') || newest_tailwind=""
+echo "=== Tailwind ==="
+echo "Dockerfile:        $docker_tailwind"
+echo "Newest:            ${newest_tailwind:-unknown}"
 echo ""
 
 # --- GitHub Actions --------------------------------------------------------------
