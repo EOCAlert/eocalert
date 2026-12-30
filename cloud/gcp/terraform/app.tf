@@ -77,7 +77,7 @@ resource "google_cloud_run_v2_service" "eocalert" {
           cpu    = "1"
           memory = "512Mi"
         }
-        cpu_idle          = true # pay for the processor only during requests
+        cpu_idle          = true # pay the full rate for the processor only during requests
         startup_cpu_boost = true # more processor while starting, so it starts faster
       }
 
