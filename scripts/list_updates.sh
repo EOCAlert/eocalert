@@ -68,8 +68,13 @@ echo ""
 
 # --- Terraform providers -----------------------------------------------------------
 echo "=== Terraform providers ==="
-# awk: each provider's source and version in the versions.tf files, one per line.
+# find: every versions.tf file in cloud/.
+#   -name versions.tf    only the files with that name
+#   -exec awk ... {} +   give them all to awk
+# awk: each provider's source and version, one per line.
 #   -F'"'   split each line at its quotes, so $2 is what's inside the first pair
+# sort: in order.
+#   -u      each line only once, since the setups share some providers
 find cloud -name versions.tf -exec awk -F'"' '/ source +=/ {name=$2} / version +=/ {print name, $2}' {} + \
   | sort -u | while read -r name allowed; do
   # curl: ask Terraform's public registry about the provider.
@@ -84,6 +89,7 @@ done
 # To update an install's: cloud/terraform.sh <install> init -upgrade
 for lock in local-terraform/*/.terraform.lock.hcl; do
   [ -f "$lock" ] || continue # no installs here
+  # awk: each provider's name and version in the lock file, all on one line. (-F: as above.)
   used=$(awk -F'"' '/^provider/ {name=$2; sub(".*/", "", name)} / version +=/ {printf "%s %s  ", name, $2}' "$lock")
   printf "%-19s%s\n" "$(basename "$(dirname "$lock")"):" "$used"
 done

@@ -18,11 +18,8 @@
 #      them again: cloud/terraform.sh gcp-stg output reminders
 #   8. cloud/gcp/deploy.sh gcp-stg    # puts EOCAlert on it, now and for each version
 #   9. cloud/gcp/manage.sh gcp-stg createsuperuser    # the first admin
-#  10. Delete these instructions from your copy, down to "terraform {". They stay here,
+#  10. Delete these instructions from your copy, down to "To pause it". They stay here,
 #      in local-terraform.example/, for the next install.
-#
-# To pause it between tests, so it isn't billed by the hour: cloud/gcp/stop.sh gcp-stg
-# To start it again: cloud/gcp/start.sh gcp-stg
 #
 # To save your settings and share them with your team, make local-terraform its own
 # private Git repo. EOCAlert's own repo ignores it, so pulling a new version leaves it alone.
@@ -33,6 +30,9 @@
 # --uniform-bucket-level-access: permissions for the whole bucket, not per file.
 # --public-access-prevention: never readable by the public.
 # --versioning: keep older copies of the state, in case one is damaged.
+#
+# To pause it between tests, so it isn't billed by the hour: cloud/gcp/stop.sh gcp-stg
+# To start it again: cloud/gcp/start.sh gcp-stg
 
 terraform {
   # The state: Terraform's record of what it made. Use your bucket's name, the
