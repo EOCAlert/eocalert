@@ -4,6 +4,8 @@
 #   - Python itself:     .python-version and the Dockerfile's FROM tag vs the newest release
 #   - uv:                the Dockerfile's pinned uv vs this machine's uv and the newest release
 #   - Tailwind:          the Dockerfile's pinned version vs the newest release
+#   - Terraform:         the providers (its plugins): the versions cloud/ allows, the newest,
+#                        and what each install in local-terraform/ uses
 #   - GitHub Actions:    pinned versions, once .github/workflows/ exists
 # Runs on the host (no container needed).
 
@@ -62,6 +64,26 @@ newest_tailwind=$(curl -fsSL -o /dev/null -w '%{url_effective}' \
 echo "=== Tailwind ==="
 echo "Dockerfile:        $docker_tailwind"
 echo "Newest:            ${newest_tailwind:-unknown}"
+echo ""
+
+# --- Terraform providers -----------------------------------------------------------
+echo "=== Terraform providers ==="
+# awk: each provider's source and version in the versions.tf files, one per line.
+#   -F'"'   split each line at its quotes, so $2 is what's inside the first pair
+find cloud -name versions.tf -exec awk -F'"' '/ source +=/ {name=$2} / version +=/ {print name, $2}' {} + \
+  | sort -u | while read -r name allowed; do
+  # curl: ask Terraform's public registry for the newest version.
+  #   -fsSL   fail on an error page, no progress bar, follow redirects
+  newest=$(curl -fsSL "https://registry.terraform.io/v1/providers/$name" \
+    | sed -E 's/^.*"version":"([0-9.]+)","tag".*$/\1/') || newest=""
+  printf "%-19s%s\n" "${name#*/}:" "allowed $allowed, newest ${newest:-unknown}"
+done
+# To update an install's: cloud/terraform.sh <install> init -upgrade
+for lock in local-terraform/*/.terraform.lock.hcl; do
+  [ -f "$lock" ] || continue # no installs here
+  used=$(awk -F'"' '/^provider/ {name=$2; sub(".*/", "", name)} / version +=/ {printf " %s %s", name, $2}' "$lock")
+  printf "%-18s%s\n" "$(basename "$(dirname "$lock")"):" "$used"
+done
 echo ""
 
 # --- GitHub Actions --------------------------------------------------------------

@@ -6,7 +6,7 @@ output "settings" {
     PROJECT_ID=${var.project_id}
     REGION=${var.region}
     MODE=${var.mode}
-    ADDRESS=https://${local.domain_mapping == 1 || local.run_app_closed ? var.host : local.run_host}
+    ADDRESS=https://${coalesce(var.host, local.run_host)}
     DATABASE=${local.cloud_sql ? "Cloud SQL, ${one(google_sql_database_instance.eocalert[*].name)}" : "Neon, ${var.database_host}"}
     IMAGES=${google_artifact_registry_repository.images.registry_uri}/eocalert
     BUILDS=${google_storage_bucket.builds.name}
@@ -39,15 +39,13 @@ locals {
       https://${var.host} works once Google has made its certificate, usually within an hour.
     EOT
 
-    load_balancer = local.load_balancer == 0 || local.run_app_closed ? null : <<-EOT
-      1. Add these two at your DNS provider, if they aren't there yet (with Cloudflare: DNS only):
+    load_balancer = local.load_balancer == 0 ? null : <<-EOT
+      Add these two at your DNS provider, if they aren't there yet (with Cloudflare: DNS only):
         A       ${var.host}   ${google_compute_address.eocalert[0].address}
         CNAME   ${google_certificate_manager_dns_authorization.eocalert[0].dns_resource_record[0].name}   ${google_certificate_manager_dns_authorization.eocalert[0].dns_resource_record[0].data}
-         Keep both: Google also needs the CNAME each time it renews the certificate.
-      2. Wait until https://${var.host} works, usually within an hour. Until then, it shows
-         a certificate error.
-      3. Close https://${local.run_host}, so everything goes through the load
-         balancer: set run_app_open = false in main.tf, then apply.
+      Keep both: Google also needs the CNAME each time it renews the certificate.
+      https://${var.host} works once Google has made the certificate, usually within an hour.
+      Until then, it shows a certificate error.
     EOT
   }
 }
