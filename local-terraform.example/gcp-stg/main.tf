@@ -13,10 +13,11 @@
 #   6. cloud/terraform.sh gcp-stg init    # once: downloads what Terraform needs
 #      cloud/terraform.sh gcp-stg plan    # shows what would change
 #      cloud/terraform.sh gcp-stg apply   # makes it
-#   7. cloud/gcp/deploy.sh gcp-stg    # puts EOCAlert on it, now and for each version
-#   8. cloud/gcp/manage.sh gcp-stg createsuperuser    # the first admin
-#   9. Add the DNS records that the last apply showed, under reminders. To see them
-#      again: cloud/terraform.sh gcp-stg output reminders
+#   7. Add the DNS records that the last apply showed, under reminders. People can use
+#      EOCAlert once Google has made the certificate, usually within an hour. To see
+#      them again: cloud/terraform.sh gcp-stg output reminders
+#   8. cloud/gcp/deploy.sh gcp-stg    # puts EOCAlert on it, now and for each version
+#   9. cloud/gcp/manage.sh gcp-stg createsuperuser    # the first admin
 #  10. Delete these instructions from your copy, down to "terraform {". They stay here,
 #      in local-terraform.example/, for the next install.
 #

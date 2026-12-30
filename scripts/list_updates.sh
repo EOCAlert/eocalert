@@ -72,17 +72,20 @@ echo "=== Terraform providers ==="
 #   -F'"'   split each line at its quotes, so $2 is what's inside the first pair
 find cloud -name versions.tf -exec awk -F'"' '/ source +=/ {name=$2} / version +=/ {print name, $2}' {} + \
   | sort -u | while read -r name allowed; do
-  # curl: ask Terraform's public registry for the newest version.
+  # curl: ask Terraform's public registry about the provider.
   #   -fsSL   fail on an error page, no progress bar, follow redirects
+  # grep: find the newest version in the answer.
+  #   -o      print only the match
+  #   -E      extended patterns, for the +
   newest=$(curl -fsSL "https://registry.terraform.io/v1/providers/$name" \
-    | sed -E 's/^.*"version":"([0-9.]+)","tag".*$/\1/') || newest=""
+    | grep -oE '"version":"[0-9.]+"' | head -1 | cut -d'"' -f4) || newest=""
   printf "%-19s%s\n" "${name#*/}:" "allowed $allowed, newest ${newest:-unknown}"
 done
 # To update an install's: cloud/terraform.sh <install> init -upgrade
 for lock in local-terraform/*/.terraform.lock.hcl; do
   [ -f "$lock" ] || continue # no installs here
-  used=$(awk -F'"' '/^provider/ {name=$2; sub(".*/", "", name)} / version +=/ {printf " %s %s", name, $2}' "$lock")
-  printf "%-18s%s\n" "$(basename "$(dirname "$lock")"):" "$used"
+  used=$(awk -F'"' '/^provider/ {name=$2; sub(".*/", "", name)} / version +=/ {printf "%s %s  ", name, $2}' "$lock")
+  printf "%-19s%s\n" "$(basename "$(dirname "$lock")"):" "$used"
 done
 echo ""
 
