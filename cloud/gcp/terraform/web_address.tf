@@ -6,10 +6,6 @@ locals {
   # Each waits until the app is made.
   load_balancer  = local.app == 1 && var.domain_routing == "load_balancer" ? 1 : 0
   domain_mapping = local.app == 1 && var.domain_routing == "domain_mapping" && var.host != "" ? 1 : 0
-
-  # Whether the app's own run.app address is closed, so that everything goes through
-  # the load balancer.
-  run_app_closed = local.load_balancer == 1 && !var.run_app_open
 }
 
 # --- Domain mapping ---

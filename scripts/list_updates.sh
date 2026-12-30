@@ -4,6 +4,8 @@
 #   - Python itself:     .python-version and the Dockerfile's FROM tag vs the newest release
 #   - uv:                the Dockerfile's pinned uv vs this machine's uv and the newest release
 #   - Tailwind:          the Dockerfile's pinned version vs the newest release
+#   - Terraform:         the providers (its plugins): the versions cloud/ allows, the newest,
+#                        and what each install in local-terraform/ uses
 #   - GitHub Actions:    pinned versions, once .github/workflows/ exists
 # Runs on the host (no container needed).
 
@@ -62,6 +64,35 @@ newest_tailwind=$(curl -fsSL -o /dev/null -w '%{url_effective}' \
 echo "=== Tailwind ==="
 echo "Dockerfile:        $docker_tailwind"
 echo "Newest:            ${newest_tailwind:-unknown}"
+echo ""
+
+# --- Terraform providers -----------------------------------------------------------
+echo "=== Terraform providers ==="
+# find: every versions.tf file in cloud/.
+#   -name versions.tf    only the files with that name
+#   -exec awk ... {} +   give them all to awk
+# awk: each provider's source and version, one per line.
+#   -F'"'   split each line at its quotes, so $2 is what's inside the first pair
+# sort: in order.
+#   -u      each line only once, since the setups share some providers
+find cloud -name versions.tf -exec awk -F'"' '/ source +=/ {name=$2} / version +=/ {print name, $2}' {} + \
+  | sort -u | while read -r name allowed; do
+  # curl: ask Terraform's public registry about the provider.
+  #   -fsSL   fail on an error page, no progress bar, follow redirects
+  # grep: find the newest version in the answer.
+  #   -o      print only the match
+  #   -E      extended patterns, for the +
+  newest=$(curl -fsSL "https://registry.terraform.io/v1/providers/$name" \
+    | grep -oE '"version":"[0-9.]+"' | head -1 | cut -d'"' -f4) || newest=""
+  printf "%-19s%s\n" "${name#*/}:" "allowed $allowed, newest ${newest:-unknown}"
+done
+# To update an install's: cloud/terraform.sh <install> init -upgrade
+for lock in local-terraform/*/.terraform.lock.hcl; do
+  [ -f "$lock" ] || continue # no installs here
+  # awk: each provider's name and version in the lock file, all on one line. (-F: as above.)
+  used=$(awk -F'"' '/^provider/ {name=$2; sub(".*/", "", name)} / version +=/ {printf "%s %s  ", name, $2}' "$lock")
+  printf "%-19s%s\n" "$(basename "$(dirname "$lock")"):" "$used"
+done
 echo ""
 
 # --- GitHub Actions --------------------------------------------------------------

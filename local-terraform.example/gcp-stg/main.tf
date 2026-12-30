@@ -13,14 +13,13 @@
 #   6. cloud/terraform.sh gcp-stg init    # once: downloads what Terraform needs
 #      cloud/terraform.sh gcp-stg plan    # shows what would change
 #      cloud/terraform.sh gcp-stg apply   # makes it
-#   7. cloud/gcp/deploy.sh gcp-stg    # puts EOCAlert on it, now and for each version
-#   8. cloud/gcp/manage.sh gcp-stg createsuperuser    # the first admin
-#   9. Add the DNS records that the last apply showed, under reminders, and follow
-#      the steps there. To see them again, until run.app is closed:
-#      cloud/terraform.sh gcp-stg output reminders
-#
-# To pause it between tests, so it isn't billed by the hour: cloud/gcp/stop.sh gcp-stg
-# To start it again: cloud/gcp/start.sh gcp-stg
+#   7. Add the DNS records that the last apply showed, under reminders. People can use
+#      EOCAlert once Google has made the certificate, usually within an hour. To see
+#      them again: cloud/terraform.sh gcp-stg output reminders
+#   8. cloud/gcp/deploy.sh gcp-stg    # puts EOCAlert on it, now and for each version
+#   9. cloud/gcp/manage.sh gcp-stg createsuperuser    # the first admin
+#  10. Delete these instructions from your copy, down to "To pause it". They stay here,
+#      in local-terraform.example/, for the next install.
 #
 # To save your settings and share them with your team, make local-terraform its own
 # private Git repo. EOCAlert's own repo ignores it, so pulling a new version leaves it alone.
@@ -31,6 +30,9 @@
 # --uniform-bucket-level-access: permissions for the whole bucket, not per file.
 # --public-access-prevention: never readable by the public.
 # --versioning: keep older copies of the state, in case one is damaged.
+#
+# To pause it between tests, so it isn't billed by the hour: cloud/gcp/stop.sh gcp-stg
+# To start it again: cloud/gcp/start.sh gcp-stg
 
 terraform {
   # The state: Terraform's record of what it made. Use your bucket's name, the
@@ -115,12 +117,7 @@ module "eocalert" {
   #                      # the account that runs Terraform
   domain_routing = "load_balancer"
 
-  # The app's own run.app address (for load_balancer only). Once https://host works, set
-  # it to false and apply, so everything goes through the load balancer. Don't wait long:
-  # until then, everyone at host counts as one visitor, and shares one sign-in limit.
-  run_app_open = true
-
-  # Set by stop.sh and start.sh, in running.auto.tfvars.
+  # Leave this as it is: stop.sh and start.sh set it, in running.auto.tfvars.
   running = var.running
 
   # How many copies of the app run.
