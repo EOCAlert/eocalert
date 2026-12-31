@@ -9,6 +9,8 @@
 # An image has labels: its version, "next" for the newest build, and "live" for the
 # one people use. The migrations run "next", and the app runs "live".
 #
+# If it stops before "Done", run it again: "live" may be on a version that didn't start.
+#
 # Never run two deploys to the same install at once: they share those labels, and the
 # older code could end up on the newer database.
 

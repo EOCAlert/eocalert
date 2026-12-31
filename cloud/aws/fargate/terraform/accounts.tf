@@ -81,7 +81,7 @@ data "aws_iam_policy_document" "build" {
     resources = [aws_s3_bucket.builds.arn, "${aws_s3_bucket.builds.arn}/*"]
   }
 
-  # Add images to the image storage, not delete them.
+  # Add images to the image storage and move their labels, even "live", but not delete them.
   statement {
     actions = [
       "ecr:BatchCheckLayerAvailability",

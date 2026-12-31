@@ -71,6 +71,7 @@ module "eocalert" {
   mode = "stg"
 
   # The address people use, without https://. It needs two DNS records, which apply shows.
+  # Use a name in front of your domain: most DNS providers can't add these to the domain itself.
   host = "eocalert-stg.yourmunicipality.ca"
 
   # Whether AWS has issued the certificate for host. Leave it false for the first apply,
