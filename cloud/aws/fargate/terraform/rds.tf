@@ -6,7 +6,7 @@ resource "aws_db_subnet_group" "eocalert" {
   subnet_ids = aws_subnet.private[*].id
 }
 
-# The last backup outlives the database, so each gets its own ending, such as
+# The last backup outlives the install, so each install gets its own ending, such as
 # eocalert-last-4f2a.
 resource "random_id" "last_backup" {
   byte_length = 2

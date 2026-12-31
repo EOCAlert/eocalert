@@ -3,8 +3,6 @@
 
 # The data centers (availability zones) in the region.
 data "aws_availability_zones" "available" {
-  state = "available"
-
   # Only the ones every account can use, without asking for them.
   filter {
     name   = "opt-in-status"
