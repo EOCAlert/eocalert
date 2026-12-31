@@ -1,4 +1,4 @@
-# Where the images go.
+# Where the images and the uploaded code go.
 
 resource "aws_ecr_repository" "images" {
   name         = "eocalert"
@@ -21,4 +21,26 @@ resource "aws_ecr_lifecycle_policy" "images" {
       action = { type = "expire" }
     }]
   })
+}
+
+# deploy.sh uploads the code here, for CodeBuild. AWS adds an ending to the name, since no
+# two buckets in the world can share one. (AWS makes every new bucket private and encrypted.)
+resource "aws_s3_bucket" "builds" {
+  bucket_prefix = "eocalert-builds-"
+  force_destroy = true # delete it even with code in it
+}
+
+# The code goes after 30 days, so a file uploaded by mistake doesn't stay.
+resource "aws_s3_bucket_lifecycle_configuration" "builds" {
+  bucket = aws_s3_bucket.builds.id
+
+  rule {
+    id     = "delete-old"
+    status = "Enabled"
+    filter {} # every file
+
+    expiration {
+      days = 30
+    }
+  }
 }

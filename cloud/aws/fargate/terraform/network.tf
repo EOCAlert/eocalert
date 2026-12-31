@@ -72,10 +72,45 @@ resource "aws_subnet" "private" {
 # A security group is a firewall around whatever is in it. It lets nothing in or out,
 # except what its rules allow.
 
+# Anyone may connect to the load balancer, for https, and for http, which it sends to https.
+resource "aws_security_group" "load_balancer" {
+  name        = "eocalert-load-balancer"
+  description = "The load balancer"
+  vpc_id      = aws_vpc.eocalert.id
+}
+
+resource "aws_vpc_security_group_ingress_rule" "load_balancer" {
+  for_each = toset(["80", "443"])
+
+  security_group_id = aws_security_group.load_balancer.id
+  cidr_ipv4         = "0.0.0.0/0" # everywhere
+  ip_protocol       = "tcp"
+  from_port         = each.value
+  to_port           = each.value
+}
+
+# The load balancer may connect only to the app.
+resource "aws_vpc_security_group_egress_rule" "load_balancer" {
+  security_group_id            = aws_security_group.load_balancer.id
+  referenced_security_group_id = aws_security_group.app.id
+  ip_protocol                  = "tcp"
+  from_port                    = 8000
+  to_port                      = 8000
+}
+
 resource "aws_security_group" "app" {
   name        = "eocalert-app"
   description = "The app"
   vpc_id      = aws_vpc.eocalert.id
+}
+
+# Only the load balancer may connect to the app, on the port EOCAlert listens on.
+resource "aws_vpc_security_group_ingress_rule" "app" {
+  security_group_id            = aws_security_group.app.id
+  referenced_security_group_id = aws_security_group.load_balancer.id
+  ip_protocol                  = "tcp"
+  from_port                    = 8000
+  to_port                      = 8000
 }
 
 # The app may connect to anything, such as the database and AWS's own services.
