@@ -14,7 +14,8 @@ data "aws_ecr_images" "images" {
 
 locals {
   # Has there been a deploy? Until then, no copies run, since there's no image.
-  deployed = contains(data.aws_ecr_images.images.image_ids[*].image_tag, "live")
+  # (coalesce: with no images at all, AWS's list is null, so use an empty one.)
+  deployed = contains(coalesce(data.aws_ecr_images.images.image_ids, [])[*].image_tag, "live")
 
   # The app's settings, the same for the app and the migrations.
   settings = {
