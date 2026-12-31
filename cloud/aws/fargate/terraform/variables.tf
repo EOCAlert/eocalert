@@ -7,6 +7,12 @@ variable "database_tier" {
   default     = "db.t4g.micro"
 }
 
+variable "database_maintenance_window" {
+  description = "The weekly hour when AWS may restart the database for updates, in UTC."
+  type        = string
+  default     = "tue:15:00-tue:16:00"
+}
+
 variable "database_deletion_protection" {
   description = "Refuse to delete the database."
   type        = bool

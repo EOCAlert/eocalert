@@ -63,6 +63,13 @@ module "eocalert" {
   #   "db.t4g.small"   # 2 shared CPUs, 2 GB of memory
   database_tier = "db.t4g.micro"
 
+  # The weekly hour when AWS may restart the database for updates, every few months, in
+  # UTC. Choose a time when your IT team is at work: they can put an update off if an
+  # emergency has started, and see that the database comes back. It can't overlap the
+  # nightly backup, 07:00 to 08:00 UTC.
+  #   "tue:15:00-tue:16:00"   # Tuesday, 10 to 11 a.m. Eastern (11 to noon in summer)
+  database_maintenance_window = "tue:15:00-tue:16:00"
+
   # Before taking an install down for good, remove the # and apply: until then, the
   # database can't be deleted.
   # database_deletion_protection = false

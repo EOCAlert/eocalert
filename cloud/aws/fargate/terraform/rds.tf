@@ -38,6 +38,9 @@ resource "aws_db_instance" "eocalert" {
   backup_window           = "07:00-08:00" # every night, in UTC (2 to 4 a.m. Eastern)
   backup_retention_period = 7             # days each backup is kept
 
+  # When AWS may restart it for small updates, every few months.
+  maintenance_window = var.database_maintenance_window
+
   # AWS refuses to delete it until this is false, and applied. Then it makes one
   # last backup, which stays (and is billed) until you delete it yourself.
   deletion_protection       = var.database_deletion_protection
