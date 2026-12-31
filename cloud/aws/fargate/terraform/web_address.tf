@@ -23,6 +23,8 @@ resource "aws_lb" "eocalert" {
   name            = "eocalert"
   subnets         = aws_subnet.public[*].id
   security_groups = [aws_security_group.load_balancer.id]
+
+  drop_invalid_header_fields = true # don't pass malformed headers on to the app
 }
 
 # Where it sends requests: the running copies of the app.
@@ -37,7 +39,8 @@ resource "aws_lb_target_group" "eocalert" {
   deregistration_delay = 30
 
   # Is a copy working? The load balancer asks for a page without using host, so
-  # EOCAlert refuses it, with a 400. That still shows that it's running.
+  # EOCAlert refuses it, with a 400. That still shows that it's running, but not that
+  # its pages work.
   health_check {
     path              = "/"
     matcher           = "200-499"

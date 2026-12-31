@@ -5,21 +5,36 @@ resource "aws_ecr_repository" "images" {
   force_delete = true # delete it even with images in it: deploy.sh can build them again
 }
 
-# Only the 10 newest images stay, so going back still works.
+# Only the 10 newest images stay, so going back still works, and always the one people
+# use, "live". AWS follows the first rule that matches an image, so the second one can't
+# delete it.
 resource "aws_ecr_lifecycle_policy" "images" {
   repository = aws_ecr_repository.images.name
 
   policy = jsonencode({
-    rules = [{
-      rulePriority = 1
-      description  = "Keep the 10 newest"
-      selection = {
-        tagStatus   = "any"
-        countType   = "imageCountMoreThan"
-        countNumber = 10
-      }
-      action = { type = "expire" }
-    }]
+    rules = [
+      {
+        rulePriority = 1
+        description  = "Keep live"
+        selection = {
+          tagStatus      = "tagged"
+          tagPatternList = ["live"]
+          countType      = "imageCountMoreThan"
+          countNumber    = 1
+        }
+        action = { type = "expire" }
+      },
+      {
+        rulePriority = 2
+        description  = "Keep the 10 newest"
+        selection = {
+          tagStatus   = "any"
+          countType   = "imageCountMoreThan"
+          countNumber = 10
+        }
+        action = { type = "expire" }
+      },
+    ]
   })
 }
 

@@ -101,7 +101,7 @@ task="$(run aws ecs run-task --cluster eocalert --task-definition eocalert-migra
 #   --cluster, --tasks   the copy
 #   "$p" "$r"            the account and region
 run aws ecs wait tasks-stopped --cluster eocalert --tasks "$task" "$p" "$r" ||
-  fail "The migrations didn't finish in 10 minutes, so the new version wasn't started. They may still be running."
+  fail "The migrations didn't start, or didn't finish in 10 minutes, so the new version wasn't started. If they started, they may still be running."
 
 # aws logs tail <group>: show what the migrations printed.
 #   --log-stream-names   only this copy's lines (its ID is what follows the last /)
