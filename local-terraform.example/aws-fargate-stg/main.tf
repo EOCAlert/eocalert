@@ -1,0 +1,77 @@
+# One EOCAlert install on AWS, with Fargate: its settings, and where its state is kept.
+# (No passwords or keys here: they go in Secrets Manager.)
+#
+# NOT FINISHED: this makes the network, the database, the secrets and the image
+# storage. The app itself comes next.
+#
+# To start (use your own names in place of aws-fargate-stg and laval-eocalert-aws-fargate-stg):
+#   1. Copy the local-terraform.example folder, and name the copy local-terraform.
+#   2. Name this folder for your install, ending in -stg (staging) or -prd
+#      (production), and fill in the settings below. For more installs, copy it.
+#      Each install needs its own AWS account and its own bucket for the state: with
+#      another install's bucket, Terraform would change that install instead.
+#   3. Create the AWS account, and a way to sign in to it from this computer:
+#      aws configure sso --profile aws-fargate-stg
+#   4. Sign in, now and each time it expires: aws sso login --profile aws-fargate-stg
+#   5. Create the bucket for the state, with the two commands below.
+#   6. cloud/terraform.sh aws-fargate-stg init    # once: downloads what Terraform needs
+#      cloud/terraform.sh aws-fargate-stg plan    # shows what would change
+#      cloud/terraform.sh aws-fargate-stg apply   # makes it
+#   7. Delete these instructions from your copy, down to the first setting. They stay
+#      here, in local-terraform.example/, for the next install.
+#
+# To save your settings and share them with your team, make local-terraform its own
+# private Git repo. EOCAlert's own repo ignores it, so pulling a new version leaves it alone.
+#
+# The bucket for the state, made once, before the first init:
+#   aws s3api create-bucket --bucket laval-eocalert-aws-fargate-stg-terraform --create-bucket-configuration LocationConstraint=ca-central-1 --region ca-central-1 --profile aws-fargate-stg
+#   aws s3api put-bucket-versioning --bucket laval-eocalert-aws-fargate-stg-terraform --versioning-configuration Status=Enabled --profile aws-fargate-stg
+# --create-bucket-configuration, --region: where the bucket is.
+# --versioning-configuration: keep older copies of the state, in case one is damaged.
+# --profile: which AWS account.
+# (AWS makes every new bucket private and encrypted.)
+
+terraform {
+  # The state: Terraform's record of what it made. Use your own bucket's name, region
+  # and profile. (Terraform can't read the settings below here.)
+  backend "s3" {
+    bucket       = "laval-eocalert-aws-fargate-stg-terraform"
+    key          = "terraform.tfstate" # the state's file name in the bucket
+    region       = "ca-central-1"
+    profile      = "aws-fargate-stg"
+    use_lockfile = true # only one person can change the install at a time
+  }
+}
+
+provider "aws" {
+  # Region for everything in the install.
+  #   "ca-central-1"   # Montréal area, keeps the data in Canada
+  region = "ca-central-1"
+
+  # The AWS account: the profile you sign in with, and the account's number.
+  # Terraform refuses to run on any other account.
+  profile             = "aws-fargate-stg"
+  allowed_account_ids = ["123456789012"]
+}
+
+module "eocalert" {
+  # Which cloud this install runs on: the folder with that cloud's Terraform code.
+  source = "../../cloud/aws/fargate/terraform"
+
+  # The database size.
+  #   "db.t4g.micro"   # 2 shared CPUs, 1 GB of memory
+  #   "db.t4g.small"   # 2 shared CPUs, 2 GB of memory
+  database_tier = "db.t4g.micro"
+
+  # Before taking an install down for good, remove the # and apply: until then, the
+  # database can't be deleted.
+  # database_deletion_protection = false
+
+  # For a new Django signing key, remove the # and apply. It signs everyone out. For
+  # another one later, raise the number by 1.
+  # secret_key_version = 2
+
+  # For a new database password, remove the # and apply. For another one later, raise
+  # the number by 1.
+  # database_password_version = 2
+}

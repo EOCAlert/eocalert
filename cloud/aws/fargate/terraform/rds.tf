@@ -1,0 +1,48 @@
+# The database, on Amazon RDS.
+
+# Where it may run: the private subnets.
+resource "aws_db_subnet_group" "eocalert" {
+  name       = "eocalert"
+  subnet_ids = aws_subnet.private[*].id
+}
+
+# The last backup outlives the database, so each gets its own ending, such as
+# eocalert-last-4f2a.
+resource "random_id" "last_backup" {
+  byte_length = 2
+}
+
+# The Postgres server. Making it takes 5 to 10 minutes.
+resource "aws_db_instance" "eocalert" {
+  identifier     = "eocalert"
+  engine         = "postgres"
+  engine_version = "18" # AWS installs the small updates, such as 18.4, by itself
+  instance_class = var.database_tier
+
+  db_name             = "eocalert"
+  username            = "eocalert" # the user EOCAlert signs in as
+  password_wo         = ephemeral.random_password.database.result
+  password_wo_version = var.database_password_version
+
+  # Storage starts at 20 GB, the smallest, and grows by itself if needed.
+  storage_type          = "gp3"
+  allocated_storage     = 20
+  max_allocated_storage = 100
+  storage_encrypted     = true
+
+  # Only the app can reach it. (RDS refuses unencrypted connections by itself.)
+  db_subnet_group_name   = aws_db_subnet_group.eocalert.name
+  vpc_security_group_ids = [aws_security_group.database.id]
+  publicly_accessible    = false
+
+  backup_window           = "07:00-08:00" # every night, in UTC (2 to 4 a.m. Eastern)
+  backup_retention_period = 7             # days each backup is kept
+
+  # AWS refuses to delete it until this is false, and applied. Then it makes one
+  # last backup, which stays (and is billed) until you delete it yourself.
+  deletion_protection       = var.database_deletion_protection
+  final_snapshot_identifier = "eocalert-last-${random_id.last_backup.hex}"
+
+  # Make a change now, not at the weekly maintenance time. A new size restarts it.
+  apply_immediately = true
+}
