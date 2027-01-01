@@ -7,6 +7,7 @@ output "settings" {
     REGION=${data.aws_region.current.region}
     MODE=${var.mode}
     ADDRESS=https://${var.host}
+    RUNNING=${var.running}
     DESIRED_COUNT=${var.desired_count}
     BUILDS=${aws_s3_bucket.builds.bucket}
     SUBNETS=${join(",", aws_subnet.public[*].id)}

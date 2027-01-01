@@ -17,7 +17,7 @@ fail() {
 #   load_settings <install>
 load_settings() {
   local output name value
-  PROFILE="" REGION="" MODE="" ADDRESS="" DESIRED_COUNT="" BUILDS="" SUBNETS="" SECURITY_GROUP=""
+  PROFILE="" REGION="" MODE="" ADDRESS="" RUNNING="" DESIRED_COUNT="" BUILDS="" SUBNETS="" SECURITY_GROUP=""
 
   # terraform output: what the last apply gave back. (terraform.sh also warns about
   # a branch or uncommitted changes.)

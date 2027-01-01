@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Pause one install on AWS Fargate between tests, so it isn't billed by the hour: the
 # app and the load balancer are removed, and the database stops. The data, backups,
-# images and certificate stay. start.sh turns it back on.
+# images and certificate stay, and storage is still billed. start.sh turns it back on.
 #   cloud/aws/fargate/stop.sh aws-fargate-stg    # the install in local-terraform/aws-fargate-stg/
 # Needs aws, signed in, and Terraform. Terraform shows what would change, then asks. Any
 # other change waiting in main.tf is applied too.
@@ -40,7 +40,7 @@ step "Stopping the database"
 #   "$p" "$r"                  the account and region
 run aws rds stop-db-instance --db-instance-identifier eocalert \
   --query DBInstance.DBInstanceStatus --output text "$p" "$r" ||
-  fail "If it's already stopped, that's fine. If not, AWS tries again every day at 09:00 UTC."
+  echo "If it's already stopped, that's fine. If not, AWS tries again every day at 09:00 UTC."
 
 echo "Done: $install is paused. The database takes a few minutes to stop: wait for that before the next"
 echo "  cloud/aws/fargate/start.sh $install"

@@ -24,6 +24,9 @@ echo "Starting $install ($MODE), which can take 10 minutes."
 echo
 
 step "Starting the database"
+# This comes first because Terraform can't change a stopped database, and a change to it
+# may be waiting in main.tf. If Terraform says it's still starting, run start.sh again.
+#
 # aws rds start-db-instance: start it, without waiting.
 #   --db-instance-identifier   the database
 #   --query, --output text     give back only its state
