@@ -42,7 +42,8 @@ resource "aws_db_instance" "eocalert" {
   maintenance_window = var.database_maintenance_window
 
   # AWS refuses to delete it until this is false, and applied. Then it makes one
-  # last backup, which stays (and is billed) until you delete it yourself.
+  # last backup, which stays (and is billed) until you delete it yourself. A database
+  # restored from it needs a new password: the old one is deleted with the install.
   deletion_protection       = var.database_deletion_protection
   final_snapshot_identifier = "eocalert-last-${random_id.last_backup.hex}"
 

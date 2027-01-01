@@ -1,5 +1,9 @@
 # Shared by the scripts in this folder: reads an install's settings from Terraform,
 # and shows each step. Not run on its own.
+#
+# Each cloud's folder has its own _common.sh, so it works without the others. Only
+# load_settings differs: keep the rest the same in every copy (cloud/*/_common.sh and
+# cloud/aws/*/_common.sh).
 # shellcheck shell=bash
 # shellcheck disable=SC2034  # the settings are used by the scripts
 
@@ -48,10 +52,11 @@ confirm() {
 step() { printf '== %s\n' "$*"; }
 
 # Shows a command, runs it, then a blank line. Secrets never go in a command line.
+# (>&2: shown even when a script keeps what the command prints.)
 run() {
-  printf '$ %s\n' "$*"
+  printf '$ %s\n' "$*" >&2
   local status=0
   "$@" || status=$?
-  echo
+  echo >&2
   return "$status"
 }

@@ -1,0 +1,22 @@
+# CodeBuild's steps for deploy.sh: build the image, then store it under two labels, its
+# version and "next". Terraform gives IMAGES (the image storage), and deploy.sh VERSION.
+version: 0.2
+phases:
+  pre_build:
+    commands:
+      # aws ecr get-login-password: a temporary password for the image storage.
+      # docker login: sign in to it.
+      #   --username AWS     the name AWS expects
+      #   --password-stdin   read the password from the pipe
+      #   ${IMAGES%%/*}      the storage's address: IMAGES up to its first /
+      - aws ecr get-login-password | docker login --username AWS --password-stdin "${IMAGES%%/*}"
+  build:
+    commands:
+      # docker buildx build: build the image from this folder's Dockerfile.
+      #   --provenance=false   only the image, not a second file about how it was built
+      #   --load               keep it on this computer, for the push below
+      #   --tag                a label: the version, and "next"
+      - docker buildx build --provenance=false --load --tag "$IMAGES:$VERSION" --tag "$IMAGES:next" .
+      # docker push: upload it.
+      #   --all-tags   with both labels
+      - docker push --all-tags "$IMAGES"

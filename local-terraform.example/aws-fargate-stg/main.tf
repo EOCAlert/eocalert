@@ -1,9 +1,6 @@
 # One EOCAlert install on AWS, with Fargate: its settings, and where its state is kept.
 # (No passwords or keys here: they go in Secrets Manager.)
 #
-# NOT FINISHED: this makes the network, the database, the secrets and the image
-# storage. The app itself comes next.
-#
 # To start (use your own names in place of aws-fargate-stg and laval-eocalert-aws-fargate-stg):
 #   1. Copy the local-terraform.example folder, and name the copy local-terraform.
 #   2. Name this folder for your install, ending in -stg (staging) or -prd
@@ -13,15 +10,28 @@
 #   3. Create the AWS account, and a way to sign in to it from this computer:
 #      aws configure sso --profile aws-fargate-stg
 #   4. Sign in, now and each time it expires: aws sso login --profile aws-fargate-stg
-#   5. Create the bucket for the state, with the two commands below.
-#   6. cloud/terraform.sh aws-fargate-stg init    # once: downloads what Terraform needs
+#   5. Check that AWS lets your account build images, with the first command below. A new
+#      account can start at 0.0: if so, ask for 1 with the second, which can take days.
+#   6. Create the bucket for the state, with the two commands below.
+#   7. cloud/terraform.sh aws-fargate-stg init    # once: downloads what Terraform needs
 #      cloud/terraform.sh aws-fargate-stg plan    # shows what would change
-#      cloud/terraform.sh aws-fargate-stg apply   # makes it
-#   7. Delete these instructions from your copy, down to the first setting. They stay
+#      cloud/terraform.sh aws-fargate-stg apply   # makes it, except the app
+#   8. Do what apply's reminders say: add two DNS records, wait for the certificate, set
+#      certificate_ready = true below, and apply again, which makes the app.
+#   9. cloud/aws/fargate/deploy.sh aws-fargate-stg    # sends EOCAlert to it
+#  10. Delete these instructions from your copy, down to the first setting. They stay
 #      here, in local-terraform.example/, for the next install.
 #
 # To save your settings and share them with your team, make local-terraform its own
 # private Git repo. EOCAlert's own repo ignores it, so pulling a new version leaves it alone.
+#
+# How many images your account can build at once, and how to ask for 1:
+#   aws service-quotas get-service-quota --service-code codebuild --quota-code L-5ED1D25B --query Quota.Value --region ca-central-1 --profile aws-fargate-stg
+#   aws service-quotas request-service-quota-increase --service-code codebuild --quota-code L-5ED1D25B --desired-value 1 --region ca-central-1 --profile aws-fargate-stg
+# --service-code, --quota-code: which limit (builds on CodeBuild's small ARM computers).
+# --query: show only the number.
+# --desired-value: the limit to ask for.
+# --region, --profile: where, and which AWS account.
 #
 # The bucket for the state, made once, before the first init:
 #   aws s3api create-bucket --bucket laval-eocalert-aws-fargate-stg-terraform --create-bucket-configuration LocationConstraint=ca-central-1 --region ca-central-1 --profile aws-fargate-stg
@@ -43,20 +53,45 @@ terraform {
   }
 }
 
+locals {
+  # The AWS profile you sign in with.
+  profile = "aws-fargate-stg"
+}
+
 provider "aws" {
+  profile = local.profile
+
   # Region for everything in the install.
   #   "ca-central-1"   # Montréal area, keeps the data in Canada
   region = "ca-central-1"
 
-  # The AWS account: the profile you sign in with, and the account's number.
-  # Terraform refuses to run on any other account.
-  profile             = "aws-fargate-stg"
+  # The AWS account's number. Terraform refuses to run on any other account.
   allowed_account_ids = ["123456789012"]
 }
 
 module "eocalert" {
   # Which cloud this install runs on: the folder with that cloud's Terraform code.
   source = "../../cloud/aws/fargate/terraform"
+
+  profile = local.profile
+
+  # The mode.
+  #   "stg"   # staging, to try things
+  #   "prd"   # production
+  mode = "stg"
+
+  # The address people use, without https://. It needs two DNS records, which apply shows.
+  # Use a name in front of your domain: most DNS providers can't add these to the domain itself.
+  host = "eocalert-stg.yourmunicipality.ca"
+
+  # Whether AWS has issued the certificate for host. Leave it false for the first apply,
+  # and change it to true when the reminders say so.
+  certificate_ready = false
+
+  # How many copies of the app run, all the time. Each is billed.
+  #   1   # AWS replaces it if it stops, which takes a minute or two
+  #   2   # in two data centers, so people don't notice if one stops
+  desired_count = 1
 
   # The database size.
   #   "db.t4g.micro"   # 2 shared CPUs, 1 GB of memory
@@ -81,4 +116,14 @@ module "eocalert" {
   # For a new database password, remove the # and apply. For another one later, raise
   # the number by 1.
   # database_password_version = 2
+}
+
+# What the scripts in cloud/aws/fargate/ read.
+output "settings" {
+  value = module.eocalert.settings
+}
+
+# What is left to do by hand, if anything.
+output "reminders" {
+  value = module.eocalert.reminders
 }

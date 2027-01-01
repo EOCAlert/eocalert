@@ -31,9 +31,9 @@ resource "aws_secretsmanager_secret_version" "secret_key" {
 }
 
 # The database's password. To make a new one, raise database_password_version: the
-# database and the secret both get it, and until the app has it too, it can't open new
-# connections. Raise it too if an apply stops after making the database but before
-# storing the secret.
+# database and the secret both get it, then the app restarts with it. For those few
+# minutes, the app can't open new connections. Raise it too if an apply stops after
+# making the database but before storing the secret.
 ephemeral "random_password" "database" {
   length  = 64
   special = false
