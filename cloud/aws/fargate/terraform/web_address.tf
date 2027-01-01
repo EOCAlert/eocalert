@@ -4,7 +4,8 @@
 
 locals {
   # The app waits for the certificate: AWS starts it only behind a working load balancer.
-  app = var.certificate_ready ? 1 : 0
+  # While paused, both are removed.
+  app = var.certificate_ready && var.running ? 1 : 0
 }
 
 # AWS issues it once it finds its DNS record, and renews it by itself.
@@ -18,8 +19,11 @@ resource "aws_acm_certificate" "eocalert" {
   }
 }
 
-# Billed by the hour, even before the first deploy.
+# Billed by the hour, even before the first deploy, and AWS can't pause it: so it's
+# removed while the install is paused. The next one has a new name for the DNS record.
 resource "aws_lb" "eocalert" {
+  count = var.running ? 1 : 0
+
   name            = "eocalert"
   subnets         = aws_subnet.public[*].id
   security_groups = [aws_security_group.load_balancer.id]
@@ -52,7 +56,7 @@ resource "aws_lb_target_group" "eocalert" {
 resource "aws_lb_listener" "https" {
   count = local.app
 
-  load_balancer_arn = aws_lb.eocalert.arn
+  load_balancer_arn = aws_lb.eocalert[0].arn
   protocol          = "HTTPS"
   port              = 443
   certificate_arn   = aws_acm_certificate.eocalert.arn
@@ -66,7 +70,9 @@ resource "aws_lb_listener" "https" {
 
 # http, sent to https.
 resource "aws_lb_listener" "http" {
-  load_balancer_arn = aws_lb.eocalert.arn
+  count = var.running ? 1 : 0
+
+  load_balancer_arn = aws_lb.eocalert[0].arn
   protocol          = "HTTP"
   port              = 80
 

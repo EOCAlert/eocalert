@@ -70,20 +70,25 @@ After changing the code, run `scripts/build.sh` and `scripts/run.sh` again.
 
 ## Run it in the cloud
 
-EOCAlert runs on Google Cloud today. [Terraform](https://developer.hashicorp.com/terraform/install)
-makes what it needs, from one settings file per install. You also need the
-[gcloud CLI](https://cloud.google.com/sdk/docs/install).
+EOCAlert runs on Google Cloud or AWS. [Terraform](https://developer.hashicorp.com/terraform/install)
+makes what it needs, from one settings file per install. You also need your cloud's own tool: the
+[gcloud CLI](https://cloud.google.com/sdk/docs/install) or the
+[AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html).
 
 1. Copy `local-terraform.example/` to `local-terraform/`. It holds your municipality's own settings,
    so this repository ignores it.
-2. Follow the steps at the top of `gcp-stg/main.tf`, inside it.
+2. Follow the steps at the top of `main.tf` in one of the folders inside it: `gcp-stg/` for Google
+   Cloud, or `aws-fargate-stg/` for AWS.
+
+`cloud/terraform.sh` works with every cloud. Each cloud has its own copy of the others, in `cloud/gcp/`
+and `cloud/aws/fargate/`.
 
 | Script | What it does |
 |---|---|
 | `cloud/terraform.sh` | Shows or makes changes to an install: its database, address, and other settings |
-| `cloud/gcp/deploy.sh` | Sends a new version of EOCAlert to an install |
-| `cloud/gcp/manage.sh` | Runs a Django management command on an install |
-| `cloud/gcp/stop.sh`, `cloud/gcp/start.sh` | Pause an install between tests, and start it again |
+| `deploy.sh` | Sends a new version of EOCAlert to an install |
+| `manage.sh` | Runs a Django management command on an install |
+| `stop.sh`, `start.sh` | Pause an install between tests, and start it again |
 
 ## Phone apps
 

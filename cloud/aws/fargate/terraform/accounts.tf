@@ -1,9 +1,9 @@
-# The three accounts EOCAlert uses (AWS calls them roles), each with only the
+# The four accounts EOCAlert uses (AWS calls them roles), each with only the
 # permissions it needs. A role has no password or key: "assume" says which AWS
 # service may use it.
 
 data "aws_iam_policy_document" "assume" {
-  for_each = toset(["ecs-tasks", "codebuild"])
+  for_each = toset(["ecs-tasks", "codebuild", "scheduler"])
 
   statement {
     actions = ["sts:AssumeRole"]
@@ -111,4 +111,25 @@ resource "aws_iam_role_policy" "build" {
   name   = "build"
   role   = aws_iam_role.build.id
   policy = data.aws_iam_policy_document.build.json
+}
+
+# --- Keep the database stopped while paused ---
+
+resource "aws_iam_role" "pause" {
+  name               = "eocalert-pause"
+  assume_role_policy = data.aws_iam_policy_document.assume["scheduler"].json
+}
+
+# Only stop this database.
+data "aws_iam_policy_document" "pause" {
+  statement {
+    actions   = ["rds:StopDBInstance"]
+    resources = [aws_db_instance.eocalert.arn]
+  }
+}
+
+resource "aws_iam_role_policy" "pause" {
+  name   = "stop-database"
+  role   = aws_iam_role.pause.id
+  policy = data.aws_iam_policy_document.pause.json
 }

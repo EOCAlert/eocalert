@@ -40,8 +40,9 @@ confirm
 #   --query, --output text      only the first copy's ID
 #   "$p" "$r"                   the account and region
 task="$(aws ecs list-tasks --cluster eocalert --service-name eocalert \
-  --query 'taskArns[0]' --output text "$p" "$r")"
-[ "$task" != None ] || fail "The app isn't running. Deploy first: cloud/aws/fargate/deploy.sh $install"
+  --query 'taskArns[0]' --output text "$p" "$r")" || task=None
+[ "$task" != None ] ||
+  fail "The app isn't running. If it's paused: cloud/aws/fargate/start.sh $install. If not, deploy it: cloud/aws/fargate/deploy.sh $install"
 
 # printf %q: keep a part with spaces in one piece.
 command="python /app/manage.py$(printf ' %q' "$@")"
