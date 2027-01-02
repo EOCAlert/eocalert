@@ -50,3 +50,29 @@ resource "aws_db_instance" "eocalert" {
   # Make a change now, not at the weekly maintenance time. A new size restarts it.
   apply_immediately = true
 }
+
+# --- While paused ---
+
+# stop.sh stops the database, but after 7 days AWS starts it by itself, for updates. So
+# this stops it again every day, after the nightly backup. If it's already stopped, AWS
+# refuses, and nothing changes.
+resource "aws_scheduler_schedule" "stop_database" {
+  count = var.running ? 0 : 1
+
+  name                = "eocalert-stop-database"
+  schedule_expression = "cron(0 9 * * ? *)" # every day at 09:00 UTC
+
+  flexible_time_window {
+    mode = "OFF" # at that time, not around it
+  }
+
+  target {
+    arn      = "arn:aws:scheduler:::aws-sdk:rds:stopDBInstance" # what it does
+    role_arn = aws_iam_role.pause.arn
+    input    = jsonencode({ DbInstanceIdentifier = aws_db_instance.eocalert.identifier })
+
+    retry_policy {
+      maximum_retry_attempts = 0 # the next try is tomorrow's
+    }
+  }
+}

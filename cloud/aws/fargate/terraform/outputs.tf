@@ -1,12 +1,13 @@
 # What the module gives back. An install's main.tf passes both on.
 
 output "settings" {
-  description = "What the scripts need, one NAME=value per line. Empty until the app is made."
-  value       = local.app == 0 ? null : <<-EOT
+  description = "What the scripts need, one NAME=value per line. Empty until certificate_ready is true."
+  value       = !var.certificate_ready ? null : <<-EOT
     PROFILE=${var.profile}
     REGION=${data.aws_region.current.region}
     MODE=${var.mode}
     ADDRESS=https://${var.host}
+    RUNNING=${var.running}
     DESIRED_COUNT=${var.desired_count}
     BUILDS=${aws_s3_bucket.builds.bucket}
     SUBNETS=${join(",", aws_subnet.public[*].id)}
@@ -21,9 +22,9 @@ locals {
 
 output "reminders" {
   description = "What is left to do by hand, if anything."
-  value       = <<-EOT
+  value       = !var.running ? "Paused. After start.sh, one DNS record needs a change, which it shows." : <<-EOT
     Add these two at your DNS provider, if they aren't there yet (with Cloudflare: DNS only):
-      CNAME   ${var.host}   ${aws_lb.eocalert.dns_name}
+      CNAME   ${var.host}   ${aws_lb.eocalert[0].dns_name}
       CNAME   ${trimsuffix(local.certificate_record.resource_record_name, ".")}   ${trimsuffix(local.certificate_record.resource_record_value, ".")}
     Keep both: AWS also needs the second each time it renews the certificate.
     %{~if !var.certificate_ready}

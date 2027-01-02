@@ -19,8 +19,8 @@
 #   8. Do what apply's reminders say: add two DNS records, wait for the certificate, set
 #      certificate_ready = true below, and apply again, which makes the app.
 #   9. cloud/aws/fargate/deploy.sh aws-fargate-stg    # sends EOCAlert to it
-#  10. Delete these instructions from your copy, down to the first setting. They stay
-#      here, in local-terraform.example/, for the next install.
+#  10. Delete these instructions from your copy, down to "To pause it". They stay here,
+#      in local-terraform.example/, for the next install.
 #
 # To save your settings and share them with your team, make local-terraform its own
 # private Git repo. EOCAlert's own repo ignores it, so pulling a new version leaves it alone.
@@ -40,6 +40,10 @@
 # --versioning-configuration: keep older copies of the state, in case one is damaged.
 # --profile: which AWS account.
 # (AWS makes every new bucket private and encrypted.)
+#
+# To pause it between tests, so it isn't billed by the hour: cloud/aws/fargate/stop.sh aws-fargate-stg
+# To start it again: cloud/aws/fargate/start.sh aws-fargate-stg
+# Then change one DNS record, as it says.
 
 terraform {
   # The state: Terraform's record of what it made. Use your own bucket's name, region
@@ -69,6 +73,12 @@ provider "aws" {
   allowed_account_ids = ["123456789012"]
 }
 
+# false while this install is paused. stop.sh and start.sh set it, in running.auto.tfvars.
+variable "running" {
+  type    = bool
+  default = true
+}
+
 module "eocalert" {
   # Which cloud this install runs on: the folder with that cloud's Terraform code.
   source = "../../cloud/aws/fargate/terraform"
@@ -87,6 +97,9 @@ module "eocalert" {
   # Whether AWS has issued the certificate for host. Leave it false for the first apply,
   # and change it to true when the reminders say so.
   certificate_ready = false
+
+  # Leave this as it is: stop.sh and start.sh set it, in running.auto.tfvars.
+  running = var.running
 
   # How many copies of the app run, all the time. Each is billed.
   #   1   # AWS replaces it if it stops, which takes a minute or two

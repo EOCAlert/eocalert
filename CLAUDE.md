@@ -15,3 +15,5 @@ Design and decisions live in the EOCAlert book; this repo's README covers setup.
   file. When you change one copy, make the same change in all of them. Only `load_settings` differs.
 - Name a cloud setting after that cloud's own word for it (`PROJECT_ID`, `SECURITY_GROUP`,
   `desired_count`), so people can search for it in its documentation. A comment says what it means.
+- Name on/off settings and variables for what happens when they're true: `running`, not `paused` or
+  `is_not_running`. They're quicker to understand.

@@ -23,6 +23,7 @@ cd "$(dirname "$0")/../../.."
 [ "$#" -ge 2 ] || fail "Usage: cloud/aws/fargate/manage.sh <install> <command>, such as: cloud/aws/fargate/manage.sh aws-fargate-stg showmigrations"
 install="$1"
 load_settings "$install"
+[ "$RUNNING" != false ] || fail "$install is paused. Start it first: cloud/aws/fargate/start.sh $install"
 shift
 
 cat <<END

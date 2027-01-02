@@ -33,6 +33,12 @@ variable "certificate_ready" {
   default     = false
 }
 
+variable "running" {
+  description = "false while paused. stop.sh and start.sh set it."
+  type        = bool
+  default     = true
+}
+
 variable "desired_count" {
   description = "How many copies of the app run."
   type        = number

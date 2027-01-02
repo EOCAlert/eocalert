@@ -26,6 +26,7 @@ cd "$(dirname "$0")/../../.."
 install="${1:-}"
 [ -n "$install" ] || fail "Usage: cloud/aws/fargate/deploy.sh <install>, such as: cloud/aws/fargate/deploy.sh aws-fargate-stg"
 load_settings "$install"
+[ "$RUNNING" != false ] || fail "$install is paused. Start it first: cloud/aws/fargate/start.sh $install"
 
 version="$(date -u +%Y%m%d-%H%M%S)-$(git rev-parse --short HEAD)"
 [ -z "$(git status --porcelain)" ] || version="$version-dirty"
